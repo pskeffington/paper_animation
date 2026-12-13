@@ -42,7 +42,7 @@ Milestones are accepted only after their constituent gates pass. Roles are funct
 | E09 | Qualify release | E07, E08 | cross-platform builds, CI, dependency/security report, reviewed media and release checklist | NOT STARTED |
 | E10 | Scale rendering | E09 | optional queue, workers, isolated jobs, artifact store, retry/cancel/recovery tests | DEFERRED |
 
-Latest E01 subpass: a project-authored two-page PDF truth fixture now passes actual Poppler extraction and source/page-locator checks on macOS; extraction is bounded at 8 MiB and 500 pages. The full Rust suite passes 10/10, Clippy passes, and the advisory scan reports zero vulnerabilities plus the existing `ttf-parser` maintenance warning. Hosted run [49063776085](https://github.com/pskeffington/paper_animation/actions/runs/49063776085) passed the prior eight-test revision and pinned audit on Ubuntu 24.04 / Rust 1.88.0; current code still requires a hosted run. E01 remains open pending independent review, hostile-PDF/content handling and full asset/model terms; do not start E02/C03 or deploy.
+Latest E01 subpass: a project-authored two-page PDF truth fixture passes actual Poppler extraction and source/page-locator checks on macOS and Ubuntu 24.04/Rust 1.88.0. Extraction is bounded at 8 MiB and 500 pages. The full Rust suite passes 10/10, Clippy passes, and the advisory scan reports zero vulnerabilities plus the existing `ttf-parser` maintenance warning. Hosted run [49064465340](https://github.com/pskeffington/paper_animation/actions/runs/49064465340) passed all qualification steps. E01 remains open pending independent review, hostile-PDF/content handling and full asset/model terms; do not start E02/C03 or deploy.
 
 ## Execution cards
 
