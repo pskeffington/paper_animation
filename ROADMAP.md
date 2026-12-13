@@ -12,7 +12,7 @@ A working early local dashboard now demonstrates observable deterministic proces
 
 ## Codex implementation contracts
 
-[CODEX.md](CODEX.md) defines C01-C13 implementation subpasses mapped to the existing E01-E10 gates. [Requirements](docs/REQUIREMENTS.md), [I/O contract](docs/IO_CONTRACT.md), [agent runtime](docs/AGENT_RUNTIME.md) and [test plan](docs/TEST_PLAN.md) specify observable agent operation and release acceptance. C01 reproduced the historical Python baseline and Rust replacement render path on macOS; one Ubuntu 24.04.5 x86_64 Rust/media smoke has also passed. E01 remains IN PROGRESS pending independent dependency/security review, PDF truth-fixture handling and complete asset/model terms. No acceptance gate is promoted by specification changes. Real authorized model-backed planning, event replay and operator task controls are E03/E06 work; deterministic fallback remains required. The active application is Rust-only per the operator's instruction; Python source and manifests were removed after C01 evidence was recorded.
+[CODEX.md](CODEX.md) defines C01-C13 implementation subpasses mapped to the existing E01-E10 gates. [Requirements](docs/REQUIREMENTS.md), [I/O contract](docs/IO_CONTRACT.md), [agent runtime](docs/AGENT_RUNTIME.md) and [test plan](docs/TEST_PLAN.md) specify observable agent operation and release acceptance. C01 reproduced the historical Python baseline and Rust replacement render path on macOS; one Ubuntu 24.04.5 x86_64 Rust/media smoke has also passed. The pinned RustSec audit step and all preceding Linux qualification checks passed in hosted run [49063776085](https://github.com/pskeffington/paper_animation/actions/runs/49063776085). E01 remains IN PROGRESS pending independent dependency/security review, PDF truth-fixture handling and complete asset/model terms. No acceptance gate is promoted by specification changes. Real authorized model-backed planning, event replay and operator task controls are E03/E06 work; deterministic fallback remains required. The active application is Rust-only per the operator's instruction; Python source and manifests were removed after C01 evidence was recorded.
 
 ## Milestones
 
@@ -41,6 +41,8 @@ Milestones are accepted only after their constituent gates pass. Roles are funct
 | E08 | Add desktop workflow | E06 | desktop adapter, storyboard editor, source inspection, preview/cancel/export on macOS and Linux | NOT STARTED |
 | E09 | Qualify release | E07, E08 | cross-platform builds, CI, dependency/security report, reviewed media and release checklist | NOT STARTED |
 | E10 | Scale rendering | E09 | optional queue, workers, isolated jobs, artifact store, retry/cancel/recovery tests | DEFERRED |
+
+Latest E01 completed subpass: pinned `cargo-audit` 0.23.0 is exercised by Linux qualification. Hosted run [49063776085](https://github.com/pskeffington/paper_animation/actions/runs/49063776085) passed format, eight tests, Clippy and the audit on Ubuntu 24.04 / Rust 1.88.0. E01 remains open; do not start E02/C03 or deploy before its remaining independent review, PDF/security-fixture and asset/model-terms gates pass.
 
 ## Execution cards
 
