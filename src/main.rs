@@ -1957,6 +1957,76 @@ mod tests {
     }
 
     #[test]
+    fn pdf_poppler_page_limit_accepts_500_and_rejects_501() {
+        assert!(executable(&["pdftotext"]).is_ok(), "Poppler is required");
+        assert!(executable(&["pdfunite"]).is_ok(), "Poppler is required");
+        let root = temp_root("pdf-page-boundary");
+        let two_page = root.join("two-page.pdf");
+        let one_page = root.join("one-page.pdf");
+        let five_hundred_pages = root.join("500-pages.pdf");
+        let five_hundred_one_pages = root.join("501-pages.pdf");
+        fs::write(
+            &two_page,
+            include_bytes!("../tests/fixtures/truth_fixture.pdf"),
+        )
+        .unwrap();
+        fs::write(
+            &one_page,
+            include_bytes!("../tests/fixtures/image_only_fixture.pdf"),
+        )
+        .unwrap();
+
+        let two_page_path = two_page.to_string_lossy().into_owned();
+        let mut combine_500 = vec!["pdfunite".to_owned()];
+        combine_500.extend(std::iter::repeat_n(two_page_path.clone(), 250));
+        combine_500.push(five_hundred_pages.to_string_lossy().into_owned());
+        run(&combine_500, &root, Duration::from_secs(30)).unwrap();
+
+        let extraction = run_with_output_limit(
+            &[
+                "pdftotext".into(),
+                "-layout".into(),
+                five_hundred_pages.to_string_lossy().into_owned(),
+                "-".into(),
+            ],
+            &root,
+            Duration::from_secs(30),
+            MAX_EXTRACTED_TEXT,
+        )
+        .unwrap();
+        let extracted = String::from_utf8(extraction).unwrap();
+        assert!(extracted.ends_with('\u{c}'));
+        let pages = split_pdf_pages(&extracted).unwrap();
+        assert_eq!(pages.len(), MAX_EXTRACTED_PAGES);
+        assert!(pages[0].contains("page one"));
+        assert!(pages[MAX_EXTRACTED_PAGES - 1].contains("page two"));
+
+        let mut combine_501 = vec!["pdfunite".to_owned()];
+        combine_501.push(five_hundred_pages.to_string_lossy().into_owned());
+        combine_501.push(one_page.to_string_lossy().into_owned());
+        combine_501.push(five_hundred_one_pages.to_string_lossy().into_owned());
+        run(&combine_501, &root, Duration::from_secs(30)).unwrap();
+        let extraction = run_with_output_limit(
+            &[
+                "pdftotext".into(),
+                "-layout".into(),
+                five_hundred_one_pages.to_string_lossy().into_owned(),
+                "-".into(),
+            ],
+            &root,
+            Duration::from_secs(30),
+            MAX_EXTRACTED_TEXT,
+        )
+        .unwrap();
+        assert!(
+            split_pdf_pages(&String::from_utf8(extraction).unwrap())
+                .unwrap_err()
+                .contains("500-page limit")
+        );
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
     fn local_job_capacity_is_bounded() {
         assert!(ensure_job_capacity(1, MAX_STORED_JOBS - 1).is_ok());
         assert!(
