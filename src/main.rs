@@ -1578,6 +1578,24 @@ mod tests {
     }
 
     #[test]
+    fn malformed_pdf_fails_before_review_or_artifact_creation() {
+        assert!(executable(&["pdftotext"]).is_ok(), "Poppler is required");
+        let root = temp_root("malformed-pdf");
+        let s = state(root.clone());
+        let id = create_job(&s, "malformed.pdf", b"%PDF-1.7\nnot a valid PDF body").unwrap();
+        let deadline = Instant::now() + Duration::from_secs(30);
+        while s.jobs.lock().unwrap()[&id].status == "processing" && Instant::now() < deadline {
+            thread::sleep(Duration::from_millis(20));
+        }
+        let job = s.jobs.lock().unwrap()[&id].clone();
+        assert_eq!(job.status, "failed");
+        assert_eq!(job.stages["Ingestion"], "failed");
+        assert!(!root.join(&id).join("document.json").exists());
+        assert!(!root.join(&id).join("video.mp4").exists());
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
     fn real_preview_only_after_approval() {
         for tool in ["ffmpeg", "ffprobe"] {
             assert!(
