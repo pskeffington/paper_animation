@@ -29,3 +29,7 @@ These are proposed acceptance targets, not test results. Actual thresholds may b
 For each run record source commit, exact command, dependency/OS/CPU/GPU versions, fixture and output hashes, exit code, logs, test result and visual/audio review record. Label unrun checks PENDING; failed checks FAIL; unavailable platforms UNTESTED. A source change or a successful Git commit does not constitute runtime validation.
 
 MVP: E01-E06. Full initial release: E01-E09. No autonomous publication. Require explicit operator approval for external publication and human domain review for factual biological depiction. Tests should include both positive and negative fixtures. No real patient data in public tests. Do not weaken checks to promote a blocked pass.
+
+## Observable application and agent acceptance extension
+
+The [engineering requirements](REQUIREMENTS.md), [I/O contract](IO_CONTRACT.md), [agent runtime](AGENT_RUNTIME.md) and [test plan](TEST_PLAN.md) extend this matrix with APR-01, AGT-01 through AGT-05, API-01, UI-02, SEC-02, PERF-01 and REG-01. These are additional required checks at their mapped gates; they do not replace any existing acceptance criteria. All added checks are PENDING until executed. A deterministic worker or mock provider cannot satisfy real-model execution acceptance. A local prototype preview is not scientific release acceptance.

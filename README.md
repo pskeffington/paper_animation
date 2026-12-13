@@ -36,6 +36,12 @@ A working prototype is available. Run `python app.py` after installing the depen
 
 ## Project records
 
+- [Codex engineering directive](CODEX.md)
+- [Engineering requirements](docs/REQUIREMENTS.md)
+- [I/O and interface contract](docs/IO_CONTRACT.md)
+- [Observable agent runtime](docs/AGENT_RUNTIME.md)
+- [QA and testing plan](docs/TEST_PLAN.md)
+
 - [Engineering roadmap](ROADMAP.md)
 - [Engineering map](docs/ENGINEERING_MAP.md)
 - [Acceptance matrix](docs/ACCEPTANCE.md)

@@ -10,6 +10,10 @@ The initial release is PDF -> reviewable storyboard -> 2D animation + narration 
 
 A working early local dashboard now demonstrates observable deterministic processing workers, operator approval, narration and 720p text preview. See [APP.md](APP.md). It is a vertical integration spike, not acceptance of E01-E06. Preserve this working path while executing upstream qualification and replacing text-only adapters with validated scientific scene rendering. Extend the console with genuine model-backed agents and event adapters only after provider permissions, task contracts and source-review controls are established.
 
+## Codex implementation contracts
+
+[CODEX.md](CODEX.md) defines C01-C13 implementation subpasses mapped to the existing E01-E10 gates. [Requirements](docs/REQUIREMENTS.md), [I/O contract](docs/IO_CONTRACT.md), [agent runtime](docs/AGENT_RUNTIME.md) and [test plan](docs/TEST_PLAN.md) specify observable agent operation and release acceptance. The E01 baseline remains READY. No gate is promoted by specification changes. Real authorized model-backed planning, event replay and operator task controls are E03/E06 work; deterministic fallback remains required.
+
 ## Milestones
 
 | Milestone | Outcome checkpoint | Passes | Accountable role | Acceptance evidence | Status |

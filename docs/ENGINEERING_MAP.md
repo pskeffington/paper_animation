@@ -105,3 +105,7 @@ flowchart LR
 ```
 
 Future distributed topology: operator -> authenticated queue -> isolated render workers -> authorized artifact store -> QA/composition. Deferred until E10; local mode remains supported.
+
+## Observable orchestration contract
+
+Implement the task registry, actual execution event stream, revision-bound approval, persistent job state, operator controls and typed agent handoffs described in [AGENT_RUNTIME.md](AGENT_RUNTIME.md) and [IO_CONTRACT.md](IO_CONTRACT.md). The existing console is the regression baseline; these specifications govern proposed interfaces and do not imply that the agents or v1 endpoints already exist.
