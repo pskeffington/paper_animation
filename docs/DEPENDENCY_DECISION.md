@@ -16,14 +16,14 @@ The current project implementation uses a small Rust application with pinned dir
 |---|---:|---|---|
 | `tiny_http` | 0.12.0 | Loopback HTTP server | MIT OR Apache-2.0 |
 | `serde` | 1.0.228 | Persisted records | MIT OR Apache-2.0 |
-| `serde_json` | 1.0.149 | JSON contracts and state | MIT OR Apache-2.0 |
+| `serde_json` | 1.0.157 | JSON contracts and state | MIT OR Apache-2.0 |
 | `sha2` | 0.10.9 | Input and media hashes | MIT OR Apache-2.0 |
+| `time` | 0.3.55 | Local event clock formatting | MIT OR Apache-2.0 |
 | `uuid` | 1.19.0 | Job and request tokens | Apache-2.0 OR MIT |
-| `chrono` | 0.4.41 | Event timestamps | MIT OR Apache-2.0 |
 | `image` | 0.25.10 | PNG scene output | MIT OR Apache-2.0 |
 | `ab_glyph` | 0.2.33 | System-font glyph rasterization | Apache-2.0 |
 
-Transitive package license declarations were enumerated with `cargo metadata --locked`; the complete set is present in the lockfile but has not received independent legal review. The crate metadata includes platform-only packages with alternative permissive terms. Review SPDX expressions and include required notices before distribution.
+Transitive package license declarations were enumerated with `cargo metadata --locked`; the complete set is present in the lockfile but has not received independent legal review. The crate metadata includes platform-only packages with alternative permissive terms. Review SPDX expressions and include required notices before distribution. `ab_glyph` depends on `ttf-parser` 0.25.1, which RustSec marks unmaintained (RUSTSEC-2026-0192) with no fixed version. It reads only fixed, administrator-installed system font paths; the app does not accept font files from uploads. This narrows exposure but does not resolve the maintenance concern; independent security review remains pending.
 
 External local tools required by the current path:
 
@@ -51,7 +51,8 @@ These checks confirm repository-level license files and current refs only. Candi
 - Source checkout revision: `37f14d3a1cc135d46daedd47a6353f410c1b7f4a4fe62b6a86b8b649a1abdb6e`, clean before Rust edits. The mounted project directory rejected `.git` creation; checkout and build were performed in `/private/tmp/paper_animation-c01`.
 - Host: macOS 27.2.1, arm64; Rust/Cargo 1.99.1; FFmpeg/ffprobe 9.0.2; Poppler 26.09.0; eSpeak NG 1.53.0 locally built at source revision `5790a03d44774e3dcc7f6c4bff81ed2e663cece4` under `/private/tmp`.
 - Historical Python baseline: `python3 -m venv .venv`; `.venv/bin/python -m pip install -r requirements.txt`; `.venv/bin/python -m pip check`; `.venv/bin/python -m compileall -q app.py tests`; `.venv/bin/python -m unittest discover -s tests -v`. Initial run was 2 passed/1 skipped without eSpeak. With locally built eSpeak NG on PATH, 3 passed/0 failed/0 skipped. Actual Python demo preview: H.264/AAC 1280x720, 23.149615 seconds, SHA-256 `4de307f3af682684b71c1dc49cd283a3e83219dcdd6040bacc797c6cde0c3352`.
-- Rust implementation: `cargo fmt --check`; `PATH="/private/tmp/espeak-ng-install/bin:$PATH" CARGO_HOME=/private/tmp/paper-animation-cargo-home cargo test --locked -- --nocapture`: 5 passed/0 failed/0 ignored; `CARGO_HOME=/private/tmp/paper-animation-cargo-home cargo clippy --locked --all-targets -- -D warnings`: exit 0. Additional cases cover upload limits, host/token mismatches and byte ranges. A run initially found the host FFmpeg lacks the `drawtext` filter; scene typography was moved into the Rust PNG renderer and the complete media test then passed.
+- Rust regression suite after E01 dependency remediation: `cargo fmt --check`; `PATH="/private/tmp/espeak-ng-install/bin:$PATH" CARGO_HOME=/private/tmp/paper-animation-cargo-home cargo test --locked -- --nocapture`: 6 passed/0 failed/0 ignored; `CARGO_HOME=/private/tmp/paper-animation-cargo-home cargo clippy --locked --all-targets -- -D warnings`: exit 0. Additional cases cover upload limits, host/token mismatches, readable event-clock format and byte ranges. A run initially found the host FFmpeg lacks the `drawtext` filter; scene typography was moved into the Rust PNG renderer and the complete media test then passed.
+- Security advisory scan: installed `cargo-audit` 0.23.0 under `/private/tmp` and ran against the current lockfile using the RustSec advisory DB (1,641 advisories). Initial scan found three vulnerabilities in `serde_json` 1.0.149 (RUSTSEC-2026-0649, -0650, -0659) and unmaintained notices for `chrono` and `ttf-parser`. Updated `serde_json` to 1.0.157, replaced `chrono` with `time` 0.3.55, and preserved the event clock format with a regression test. Re-scan: zero vulnerabilities; one unmaintained warning remains for transitive `ttf-parser` 0.25.1 (RUSTSEC-2026-0192). This is not independent security acceptance.
 - Browser console: actual synthetic `demo.txt` upload -> source review -> approval -> all 8/8 stages -> video, captions, storyboard, claims and QA links. Browser metadata showed a 23.149615-second media element, readyState 4; clicking play advanced currentTime to 5.986842 seconds. The Rust-rendered frame was visually inspected and matched the established card layout. No full listening or scientific review was performed.
 - Recompiled server on custom port: `cargo run --locked -- --port 8766`; `curl` to `127.0.0.1:8766` with the matching Host returned 200, and the same request with stale `Host: 127.0.0.1:8765` returned 403.
 - Rust preview output outside Git: `/private/tmp/paper_animation-rust-jobs/3decdc6629a14a508469b4e64e61cff0/video.mp4`; SHA-256 `ab06811377509ab76a20b519c96af214a2b0815edacfd424b15e935d6740772a`. `ffprobe` reported H.264 1280x720 and AAC 44.1 kHz mono; application full-decode check passed.
@@ -62,6 +63,6 @@ These checks confirm repository-level license files and current refs only. Candi
 - Linux install/render and cross-platform font availability: **UNTESTED**.
 - PDF extraction truth fixture and malformed/hostile input review: **PENDING**.
 - Full audio listening, pronunciation and caption QA: **PENDING**.
-- Kubernetes: operator selected the future Rust app as a workload. The target cluster/context has not been specified, and the current app is loopback-only. Do not deploy or open network access before E09/E10 security and deployment gates plus explicit cluster selection.
+- Kubernetes: operator selected the future Rust app as a workload. The observed current kubectl context is `docker-desktop`, but it has not been confirmed as the intended target; the app remains loopback-only. Do not deploy or open network access before E09/E10 security and deployment gates plus explicit cluster selection.
 
-Next: complete the independent E01 dependency/security review and Linux qualification, then close the remaining E01 acceptance gaps before starting E02/C03. C01 and C02 are complete on macOS; E01 remains IN PROGRESS.
+Next: review the remaining `ttf-parser` maintenance warning, complete the independent E01 dependency/security review and Linux qualification, then close the remaining E01 acceptance gaps before starting E02/C03. C01 and C02 are complete on macOS; E01 remains IN PROGRESS.

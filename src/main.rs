@@ -1,5 +1,4 @@
 use ab_glyph::{Font, FontArc, PxScale, ScaleFont, point};
-use chrono::Local;
 use image::{Rgb, RgbImage};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -11,6 +10,7 @@ use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
+use time::{OffsetDateTime, macros::format_description};
 use tiny_http::{Header, Method, Request, Response, Server, StatusCode};
 use uuid::Uuid;
 
@@ -91,13 +91,20 @@ fn event(state: &AppState, id: &str, stage: Option<&str>, status: &str, message:
             job.stages.insert(stage.to_owned(), status.to_owned());
         }
         job.events.push(Event {
-            time: Local::now().format("%H:%M:%S").to_string(),
+            time: local_clock(),
             stage: stage.unwrap_or("System").to_owned(),
             state: status.to_owned(),
             message: message.to_owned(),
         });
         let _ = save_job(state, job);
     }
+}
+
+fn local_clock() -> String {
+    OffsetDateTime::now_local()
+        .unwrap_or_else(|_| OffsetDateTime::now_utc())
+        .format(&format_description!("[hour]:[minute]:[second]"))
+        .unwrap_or_else(|_| "??:??:??".to_string())
 }
 
 fn set_job_status(state: &AppState, id: &str, status: &str) {
@@ -1295,6 +1302,13 @@ mod tests {
         let mut padded = b"token".to_vec();
         padded.resize(261, 0);
         assert!(!constant_time_equal(b"token", &padded));
+    }
+
+    #[test]
+    fn event_clock_keeps_readable_time_format() {
+        let time = local_clock();
+        assert_eq!(time.len(), 8);
+        assert_eq!(time.matches(':').count(), 2);
     }
 
     #[test]

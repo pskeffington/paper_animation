@@ -52,7 +52,7 @@ A Rust-only working prototype is available. Run `cargo run --locked` after insta
 
 ## Status
 
-A Rust-only dashboard has been exercised on macOS 27.2.1 arm64. Rust formatting, 5/5 tests and Clippy with warnings denied passed; a synthetic preview decoded, and browser upload/review/approval/playback was observed. Linux and PDF truth-fixture validation, independent dependency/security review, full scientific/audio review and Kubernetes deployment remain pending or untested. E01 remains IN PROGRESS; no later roadmap gate is accepted.
+A Rust-only dashboard has been exercised on macOS 27.2.1 arm64. Rust formatting, 6/6 tests and Clippy with warnings denied passed; a synthetic preview decoded, and browser upload/review/approval/playback was observed. Linux and PDF truth-fixture validation, independent dependency/security review, full scientific/audio review and Kubernetes deployment remain pending or untested. E01 remains IN PROGRESS; no later roadmap gate is accepted.
 
 ## License
 
