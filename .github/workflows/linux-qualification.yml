@@ -43,7 +43,7 @@ jobs:
           cargo +1.88.0 --version
           ffmpeg -version | head -n 1
           ffprobe -version | head -n 1
-          ffmpeg -hide_banner -encoders | rg 'libx264| AAC '
+          ffmpeg -hide_banner -encoders | grep -E 'libx264| AAC '
           pdftotext -v 2>&1 | head -n 1
           espeak-ng --version
 
