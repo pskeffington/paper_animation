@@ -79,7 +79,7 @@ A temporary macOS trial replaced `ab_glyph`/`ttf-parser` with Skrifa 0.50.0 and 
 
 ### E01 locked dependency license inventory — enumerated; independent review pending
 
-`cargo metadata --locked` enumerated 73 resolved package records with no missing license expressions. The inventory records permissive SPDX variants plus Zlib-only `zlib-rs` and a target-specific LGPL alternative for `r-efi`; this metadata check does not substitute for reviewing license texts, notices or compatibility. `cargo audit` on the current lock reports zero vulnerabilities and one unmaintained `ttf-parser` warning. E01 remains IN PROGRESS pending independent review. See [dependency decision](docs/DEPENDENCY_DECISION.md) and [execution log](docs/EXECUTION_LOG.md).
+`cargo metadata --locked` enumerated 73 resolved package records with no missing license expressions. The inventory records permissive SPDX variants plus Zlib-only `zlib-rs` and a target-specific LGPL alternative for `r-efi`; this metadata check does not substitute for reviewing license texts, notices or compatibility. `cargo audit` on the current lock reports zero vulnerabilities and one unmaintained `ttf-parser` warning. GitHub Actions run `49061969374` passed format, all six tests including preview render/decode, and Clippy on Ubuntu 24.04 / Rust 1.88.0. E01 remains IN PROGRESS pending independent review. See [dependency decision](docs/DEPENDENCY_DECISION.md) and [execution log](docs/EXECUTION_LOG.md).
 
 ### E02 — Document ingestion and evidence
 
