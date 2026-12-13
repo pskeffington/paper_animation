@@ -26,6 +26,8 @@ const STAGES: [&str; 8] = [
 ];
 const LIMIT: usize = 10 * 1024 * 1024;
 const MAX_PROCESS_OUTPUT: usize = 32 * 1024 * 1024;
+const MAX_EXTRACTED_TEXT: usize = 8 * 1024 * 1024;
+const MAX_EXTRACTED_PAGES: usize = 500;
 const MAX_ACTIVE_JOBS: usize = 2;
 const MAX_STORED_JOBS: usize = 100;
 const WIDTH: u32 = 1280;
@@ -196,7 +198,12 @@ fn store_process_output(
     Ok(())
 }
 
-fn run(args: &[String], directory: &Path, timeout: Duration) -> Result<Vec<u8>, String> {
+fn run_with_output_limit(
+    args: &[String],
+    directory: &Path,
+    timeout: Duration,
+    output_limit: usize,
+) -> Result<Vec<u8>, String> {
     if args.is_empty() {
         return Err("Empty subprocess command".into());
     }
@@ -213,10 +220,10 @@ fn run(args: &[String], directory: &Path, timeout: Duration) -> Result<Vec<u8>, 
     let (output_tx, output_rx) = mpsc::channel();
     let stdout_tx = output_tx.clone();
     thread::spawn(move || {
-        let _ = stdout_tx.send(("stdout", read_limited(stdout, MAX_PROCESS_OUTPUT)));
+        let _ = stdout_tx.send(("stdout", read_limited(stdout, output_limit)));
     });
     thread::spawn(move || {
-        let _ = output_tx.send(("stderr", read_limited(stderr, MAX_PROCESS_OUTPUT)));
+        let _ = output_tx.send(("stderr", read_limited(stderr, output_limit)));
     });
     let mut stdout = None;
     let mut stderr = None;
@@ -263,6 +270,19 @@ fn run(args: &[String], directory: &Path, timeout: Duration) -> Result<Vec<u8>, 
         }
         thread::sleep(Duration::from_millis(25));
     }
+}
+
+fn run(args: &[String], directory: &Path, timeout: Duration) -> Result<Vec<u8>, String> {
+    run_with_output_limit(args, directory, timeout, MAX_PROCESS_OUTPUT)
+}
+
+fn ensure_page_count(pages: usize) -> Result<(), String> {
+    if pages > MAX_EXTRACTED_PAGES {
+        return Err(format!(
+            "PDF extraction exceeded the {MAX_EXTRACTED_PAGES}-page limit."
+        ));
+    }
+    Ok(())
 }
 
 fn executable(names: &[&str]) -> Result<String, String> {
@@ -365,10 +385,11 @@ fn prepare(state: &AppState, id: &str) {
         let bytes = fs::read(&source).map_err(|e| e.to_string())?;
         let pages: Vec<String> = if source.extension().and_then(|x| x.to_str()) == Some("pdf") {
             let pdftext = executable(&["pdftotext"])?;
-            String::from_utf8_lossy(&run(
+            String::from_utf8_lossy(&run_with_output_limit(
                 &[pdftext, "-layout".into(), job.source.clone(), "-".into()],
                 &directory,
                 Duration::from_secs(30),
+                MAX_EXTRACTED_TEXT,
             )?)
             .split('\u{c}')
             .map(str::to_owned)
@@ -376,6 +397,7 @@ fn prepare(state: &AppState, id: &str) {
         } else {
             vec![String::from_utf8(bytes.clone()).map_err(|e| format!("Input is not UTF-8: {e}"))?]
         };
+        ensure_page_count(pages.len())?;
         let nonempty: Vec<_> = pages
             .iter()
             .enumerate()
@@ -1411,6 +1433,26 @@ mod tests {
         let args = ["dd", "if=/dev/zero", "bs=33554433", "count=1"].map(str::to_owned);
         let error = run(&args, Path::new("."), Duration::from_secs(10)).unwrap_err();
         assert!(error.contains("33554432-byte limit"), "{error}");
+
+        let args = ["dd", "if=/dev/zero", "bs=8388609", "count=1"].map(str::to_owned);
+        let error = run_with_output_limit(
+            &args,
+            Path::new("."),
+            Duration::from_secs(10),
+            MAX_EXTRACTED_TEXT,
+        )
+        .unwrap_err();
+        assert!(error.contains("8388608-byte limit"), "{error}");
+    }
+
+    #[test]
+    fn extracted_page_count_is_bounded() {
+        assert!(ensure_page_count(MAX_EXTRACTED_PAGES).is_ok());
+        assert!(
+            ensure_page_count(MAX_EXTRACTED_PAGES + 1)
+                .unwrap_err()
+                .contains("500-page limit")
+        );
     }
 
     #[test]
@@ -1498,6 +1540,40 @@ mod tests {
         let jobs = s.jobs.lock().unwrap();
         assert_eq!(jobs[&id].status, "failed");
         assert_eq!(jobs[&id].stages["Evidence"], "failed");
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn pdf_truth_fixture_preserves_page_locators() {
+        assert!(executable(&["pdftotext"]).is_ok(), "Poppler is required");
+        let root = temp_root("pdf-truth");
+        let s = state(root.clone());
+        let bytes = include_bytes!("../tests/fixtures/truth_fixture.pdf");
+        let id = create_job(&s, "truth_fixture.pdf", bytes).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(30);
+        while s.jobs.lock().unwrap()[&id].status == "processing" && Instant::now() < deadline {
+            thread::sleep(Duration::from_millis(20));
+        }
+        let job = s.jobs.lock().unwrap()[&id].clone();
+        assert_eq!(job.status, "review");
+        let document: serde_json::Value =
+            serde_json::from_slice(&fs::read(root.join(&id).join("document.json")).unwrap())
+                .unwrap();
+        assert_eq!(document["sha256"], sha256(bytes));
+        let pages = document["pages"].as_array().unwrap();
+        assert_eq!(pages.len(), 2);
+        assert_eq!(pages[0]["number"], 1);
+        assert_eq!(pages[1]["number"], 2);
+        assert!(pages[0]["text"].as_str().unwrap().contains("page one"));
+        assert!(pages[1]["text"].as_str().unwrap().contains("page two"));
+        assert_eq!(
+            job.scenes
+                .iter()
+                .map(|scene| scene.page)
+                .collect::<Vec<_>>(),
+            vec![1, 2]
+        );
+        assert!(!root.join(&id).join("video.mp4").exists());
         let _ = fs::remove_dir_all(root);
     }
 

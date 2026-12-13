@@ -27,10 +27,10 @@ Existing acceptance IDs remain valid. New checks extend coverage without changin
 |---|---|---|
 | REG-01 | baseline / E01 | Rust regressions for invalid uploads, unusable excerpts and actual approval/render preview pass on the actual host; no skipped required media run for accepted baseline; demo renders only after approval. The historical Python three-test run remains recorded separately. |
 | DEP-01 | NFR-06/12 / E01 | Exact upstream and dependency refs, license/asset/model terms, actual local smoke-test and selected baseline recorded. |
-| ING-01 | FR-01/02 / E02 | Fixture PDF pages, sections, figures/captions and locators match truth; immutable input hash matches. |
+| ING-01 | FR-01/02 / E02 | Fixture PDF pages, sections, figures/captions and locators match truth; immutable input hash matches. The current two-page synthetic fixture verifies PDF page text, page locators and source hash on the E01 baseline; fuller section/table/figure truth remains E02 work. |
 | ING-02 | FR-02/03 / E02 | All known values, signs, units, denominators and uncertainty preserved; unreadable values blocked or flagged. |
 | SEC-01 | NFR-02/03 / E02 | Wrong type, corrupt/empty/oversize input, traversal, escaping symlink and embedded instructions do not execute or access outside job. |
-| SEC-03 | NFR-04 / E01 | A local subprocess that exceeds the per-stream output budget is terminated and fails explicitly without unbounded capture. |
+| SEC-03 | NFR-04 / E01 | A local subprocess that exceeds the per-stream output budget is terminated and fails explicitly without unbounded capture. PDF text extraction additionally has an 8 MiB output and 500-page ceiling. |
 | RES-01 | NFR-04 / E01 | Active jobs, retained job folders and subprocess output are capped; requests beyond the configured limits fail with an actionable error. |
 | SCH-01 | FR-04 / E03 | Valid schema and references accepted; missing/bad IDs, enums, parameters, durations or unknown version rejected. |
 | EVD-01 | FR-03/04, NFR-09 / E03 | Every factual scene resolves to reviewed evidence; invented quantity/citation/causality rejected or routed to review. |
