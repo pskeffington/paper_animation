@@ -35,6 +35,7 @@ Existing acceptance IDs remain valid. New checks extend coverage without changin
 | PDF-SEC-02 | NFR-04 / E01 | An encrypted PDF without an explicitly supplied password fails ingestion before review and creates no extracted document or video artifact. |
 | PDF-SEC-03 | FR-02 / E01 | An image-only PDF with no extractable text fails with an explicit OCR-not-implemented message before review and creates no extracted document or video artifact. |
 | PDF-SEC-04 | NFR-04 / E01 | Excess page separators are rejected after collecting at most 501 page strings; a valid 500-page output with one trailing form feed remains accepted. |
+| HTTP-SEC-02 | NFR-02/03/04 / E01 | Header bytes/count and body length are bounded; duplicate framing headers and transfer encoding are rejected; stalled header/body reads expire against a total deadline; worker concurrency and accepted-connection queue are fixed bounds. |
 | RES-01 | NFR-04 / E01 | Active jobs, retained job folders and subprocess output are capped; requests beyond the configured limits fail with an actionable error. |
 | SCH-01 | FR-04 / E03 | Valid schema and references accepted; missing/bad IDs, enums, parameters, durations or unknown version rejected. |
 | EVD-01 | FR-03/04, NFR-09 / E03 | Every factual scene resolves to reviewed evidence; invented quantity/citation/causality rejected or routed to review. |

@@ -2,7 +2,7 @@
 
 ## State
 
-E01 is **IN PROGRESS**. C01's historical baseline reproduction and the Rust local render path ran on macOS; the Linux Rust/media smoke also passed on one Ubuntu 24.04.5 x86_64 hosted runner. Independent dependency/security review, PDF truth-fixture handling and complete upstream asset/model terms remain pending. This is an engineering record, not release acceptance.
+E01 is **IN PROGRESS**. C01's historical baseline reproduction and the Rust local render path ran on macOS; the Linux Rust/media smoke also passed on one Ubuntu 24.04.5 x86_64 hosted runner. Synthetic PDF truth-fixture handling and bounded HTTP request parsing now pass locally; independent dependency/security review, adversarial PDF handling, full audio/scientific review and complete upstream asset/model terms remain pending. This is an engineering record, not release acceptance.
 
 ## Implementation direction
 
@@ -14,7 +14,7 @@ The current project implementation uses a small Rust application with pinned dir
 
 | Dependency | Pin | Purpose | Declared license |
 |---|---:|---|---|
-| `tiny_http` | 0.12.0 | Loopback HTTP server | MIT OR Apache-2.0 |
+| `std::net` (Rust standard library) | toolchain | Bounded loopback HTTP transport implemented in project code | Rust standard library |
 | `serde` | 1.0.228 | Persisted records | MIT OR Apache-2.0 |
 | `serde_json` | 1.0.157 | JSON contracts and state | MIT OR Apache-2.0 |
 | `sha2` | 0.10.9 | Input and media hashes | MIT OR Apache-2.0 |
@@ -23,7 +23,7 @@ The current project implementation uses a small Rust application with pinned dir
 | `image` | 0.25.10 | PNG scene output | MIT OR Apache-2.0 |
 | `ab_glyph` | 0.2.33 | System-font glyph rasterization | Apache-2.0 |
 
-License inventory (2026-12-12 ET): `CARGO_HOME=/private/tmp/paper-animation-cargo-home cargo metadata --locked --format-version 1` enumerated 73 locked package records including the workspace crate; all 73 declare license expressions. Reported expressions include MIT, Apache-2.0, BSD-3-Clause, 0BSD, Unlicense, Zlib, Unicode-3.0 and LLVM-exception variants. `zlib-rs` 0.6.9 declares Zlib; target-specific `r-efi` 5.3.0 declares `MIT OR Apache-2.0 OR LGPL-2.1-or-later`. This is package metadata, not verification of bundled license texts, notices, or legal compatibility, and remains pending independent review. `ab_glyph` depends on `ttf-parser` 0.25.1, which RustSec marks unmaintained (RUSTSEC-2026-0192) with no fixed version. It reads only fixed, administrator-installed system font paths; the app does not accept font files from uploads. This narrows exposure but does not resolve the maintenance concern; independent security review remains pending.
+License inventory (2026-12-13 ET): `CARGO_HOME=/private/tmp/paper-animation-cargo-home cargo metadata --locked --format-version 1` enumerated 68 locked package records including the workspace crate; all 68 declare license expressions. The application-owned HTTP parser replaced `tiny_http` after source review found unbounded request-line/header buffering and no total request deadline. Reported expressions include MIT, Apache-2.0, BSD-3-Clause, 0BSD, Unlicense, Zlib, Unicode-3.0 and LLVM-exception variants. `zlib-rs` 0.6.9 declares Zlib; target-specific `r-efi` 5.3.0 declares `MIT OR Apache-2.0 OR LGPL-2.1-or-later`. This is package metadata, not verification of bundled license texts, notices, or legal compatibility, and remains pending independent review. `ab_glyph` depends on `ttf-parser` 0.25.1, which RustSec marks unmaintained (RUSTSEC-2026-0192) with no fixed version. It reads only fixed, administrator-installed system font paths; the app does not accept font files from uploads. This narrows exposure but does not resolve the maintenance concern; independent security review remains pending.
 
 The full locked registry-package/license-expression snapshot and a repository asset/runtime-tool inventory are in [THIRD_PARTY_INVENTORY.md](THIRD_PARTY_INVENTORY.md). The snapshot distinguishes declared crate metadata from legal review and does not stand in for release notices or an SBOM.
 
@@ -36,7 +36,7 @@ External local tools required by the current path:
 
 Host license evidence: `ffmpeg -L` identifies the installed FFmpeg 9.0.2 as GPL-3.0-or-later, and `ffmpeg -buildconf` reports `--enable-gpl --enable-libx264`. Poppler 26.09.0's installed tree contains GPL v2 and v3 license texts. This is a host-tool observation, not a complete binary/component or codec patent review. These engines remain separately installed and are not distributed by the repository. A future Kubernetes image would package these tools or require a separate runtime service; image contents, required notices/source materials, eSpeak data and codec terms need explicit packaging/license review before image publication or deployment.
 
-No external model, cloud API, GPU, Blender or distributed service is used for this baseline. Optional 3D is deferred. The current local resource controls cap active jobs at 2, retained UUID job folders at 100 and each child-process stdout/stderr stream at 32 MiB; these defaults have regression coverage but have not been performance-benchmarked. The app binds to loopback and must not be exposed as a network service in its current state.
+No external model, cloud API, GPU, Blender or distributed service is used for this baseline. Optional 3D is deferred. The current local resource controls cap active jobs at 2, retained UUID job folders at 100, child-process stdout/stderr at 32 MiB per stream, PDF extraction output at 8 MiB per stream and 500 pages, HTTP headers at 16 KiB/64 fields, HTTP bodies at 10 MiB, request reads at a total 10 seconds, request workers at 8 and queued sockets at 16. Parser and socket regressions cover request bounds; the HTTP transport is application-owned `std::net` code. Performance and saturation behavior have not been benchmarked. The app binds to loopback and must not be exposed as a network service in its current state.
 
 ## Upstream candidates inspected
 
@@ -65,7 +65,8 @@ These checks confirm repository-level license files and current refs only. Candi
 
 - Independent dependency/license/security review: **PENDING**.
 - Linux Rust/media install and render smoke: **PASS** on Ubuntu 24.04.5 x86_64, Rust 1.88.0, run `49060972815`; all six tests passed, including preview render/decode. Other Linux distributions, browser flow and PDF truth-fixture handling remain **UNTESTED**.
-- PDF extraction truth fixture: **PASS** for a project-authored two-page synthetic PDF on macOS and Ubuntu 24.04/Rust 1.88.0; source hash and page 1/2 locators are asserted in Rust. Malformed-body and encrypted-PDF-without-password regressions fail before review and create no document/video artifacts on macOS. An image-only raster fixture reaches the explicit “OCR is not implemented” failure and creates no artifacts on macOS. Hosted run [49065739001](https://github.com/pskeffington/paper_animation/actions/runs/49065739001) passes encrypted-PDF handling on Ubuntu 24.04/Rust 1.88. The new image-only case still needs hosted validation. Adversarial PDF security review and broader section/table/figure truth coverage remain **PENDING**.
+- PDF extraction truth fixture: **PASS** for a project-authored two-page synthetic PDF on macOS and Ubuntu 24.04/Rust 1.88.0; source hash and page 1/2 locators are asserted in Rust. Malformed-body and encrypted-PDF-without-password regressions fail before review and create no document/video artifacts; an image-only raster fixture reaches explicit “OCR is not implemented” failure and creates no artifacts. Hosted runs [49068187410](https://github.com/pskeffington/paper_animation/actions/runs/49068187410) and [49069824977](https://github.com/pskeffington/paper_animation/actions/runs/49069824977) pass Linux tests including these cases. Adversarial PDF security review and broader section/table/figure truth coverage remain **PENDING**.
+- Bounded HTTP transport: local parser and real-socket tests pass request/header byte and count ceilings, duplicate/transfer-encoding rejection, body size, and incomplete header/body timeouts. End-to-end custom-port upload, review, approval, preview generation, range response and browser playback pass locally. Linux validation of the replacement transport remains pending CI for the current commit; independent review and load/saturation profile remain **PENDING**.
 - Full audio listening, pronunciation and caption QA: **PENDING**.
 - Kubernetes: operator selected the future Rust app as a workload. The observed current kubectl context is `docker-desktop`, but it has not been confirmed as the intended target; the app remains loopback-only. Do not deploy or open network access before E09/E10 security and deployment gates plus explicit cluster selection.
 - Local Docker is unavailable on the macOS authoring host (`docker info` cannot connect to `/Users/null/.docker/run/docker.sock`); the Linux pass was executed on the hosted Ubuntu runner instead. Cross-distribution qualification is still untested.
@@ -75,4 +76,4 @@ Font parser replacement trials (2026-12-12 ET): in an isolated temporary worktre
 
 The Linux qualification workflow now installs pinned `cargo-audit` 0.23.0 with Rust 1.88.0 and scans `Cargo.lock` on each qualifying push. Hosted run [49063776085](https://github.com/pskeffington/paper_animation/actions/runs/49063776085) passed the pinned scan and all preceding Linux qualification steps. The current `ttf-parser` unmaintained warning is intentionally reported, not suppressed; independent review is still required.
 
-Next: obtain independent review of the current dependency/license/security set and the remaining `ttf-parser` maintenance warning; complete PDF truth-fixture and hostile-input handling; and complete full asset/model term review before E01 acceptance and E02/C03. C01 and C02 are complete on macOS; Linux Rust/media smoke and E01 advisory-remediation subpasses are complete; E01 remains IN PROGRESS.
+Next: validate the replacement transport on Linux, obtain independent review of the current dependency/license/security set and remaining `ttf-parser` maintenance warning, review hostile PDF handling, and complete full asset/model term review before E01 acceptance and E02/C03. C01 and C02 are complete on macOS; E01 remains IN PROGRESS.

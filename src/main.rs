@@ -4,14 +4,14 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::fs;
-use std::io::Read;
+use std::io::{Cursor, Read, Write};
+use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
 use std::time::{Duration, Instant};
 use time::{OffsetDateTime, macros::format_description};
-use tiny_http::{Header, Method, Request, Response, Server, StatusCode};
 use uuid::Uuid;
 
 const STAGES: [&str; 8] = [
@@ -30,10 +30,147 @@ const MAX_EXTRACTED_TEXT: usize = 8 * 1024 * 1024;
 const MAX_EXTRACTED_PAGES: usize = 500;
 const MAX_ACTIVE_JOBS: usize = 2;
 const MAX_STORED_JOBS: usize = 100;
+const MAX_HTTP_HEADER_BYTES: usize = 16 * 1024;
+const MAX_HTTP_HEADERS: usize = 64;
+const MAX_HTTP_WORKERS: usize = 8;
+const MAX_HTTP_QUEUED_CONNECTIONS: usize = 16;
+const HTTP_REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
+const HTTP_READ_POLL: Duration = Duration::from_millis(250);
 const WIDTH: u32 = 1280;
 const HEIGHT: u32 = 720;
 const FPS: u32 = 24;
 const PAGE: &str = include_str!("../web/index.html");
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Method {
+    Get,
+    Post,
+}
+
+#[derive(Debug)]
+struct Header {
+    field: String,
+    value: String,
+}
+
+impl Header {
+    fn from_bytes(name: &[u8], value: &[u8]) -> Result<Self, ()> {
+        if !name.iter().copied().all(is_http_token)
+            || value
+                .iter()
+                .any(|b| *b < 0x20 && *b != b'\t' || *b == 0x7f || !b.is_ascii())
+        {
+            return Err(());
+        }
+        Ok(Self {
+            field: String::from_utf8(name.to_vec()).map_err(|_| ())?,
+            value: String::from_utf8(value.to_vec()).map_err(|_| ())?,
+        })
+    }
+}
+
+struct StatusCode(u16);
+
+struct Response {
+    status: StatusCode,
+    body: Vec<u8>,
+    headers: Vec<Header>,
+}
+
+impl Response {
+    fn from_data(body: impl Into<Vec<u8>>) -> Self {
+        Self {
+            status: StatusCode(200),
+            body: body.into(),
+            headers: Vec::new(),
+        }
+    }
+
+    fn with_status_code(mut self, status: StatusCode) -> Self {
+        self.status = status;
+        self
+    }
+
+    fn with_header(mut self, header: Header) -> Self {
+        self.headers.push(header);
+        self
+    }
+
+    fn add_header(&mut self, header: Header) {
+        self.headers.push(header);
+    }
+}
+
+#[derive(Debug)]
+struct Request {
+    method: Method,
+    url: String,
+    headers: Vec<Header>,
+    body: Cursor<Vec<u8>>,
+    body_length: Option<usize>,
+    stream: TcpStream,
+}
+
+#[derive(Debug)]
+struct ParsedHeaders {
+    method: Method,
+    url: String,
+    headers: Vec<Header>,
+    body_length: usize,
+}
+
+impl Request {
+    fn method(&self) -> &Method {
+        &self.method
+    }
+    fn url(&self) -> &str {
+        &self.url
+    }
+    fn headers(&self) -> &[Header] {
+        &self.headers
+    }
+    fn body_length(&self) -> Option<usize> {
+        self.body_length
+    }
+    fn as_reader(&mut self) -> &mut Cursor<Vec<u8>> {
+        &mut self.body
+    }
+
+    fn respond(mut self, response: Response) -> std::io::Result<()> {
+        let reason = match response.status.0 {
+            200 => "OK",
+            201 => "Created",
+            202 => "Accepted",
+            206 => "Partial Content",
+            400 => "Bad Request",
+            403 => "Forbidden",
+            404 => "Not Found",
+            405 => "Method Not Allowed",
+            409 => "Conflict",
+            413 => "Payload Too Large",
+            408 => "Request Timeout",
+            416 => "Range Not Satisfiable",
+            431 => "Request Header Fields Too Large",
+            500 => "Internal Server Error",
+            _ => "Error",
+        };
+        write!(self.stream, "HTTP/1.1 {} {}\r\n", response.status.0, reason)?;
+        for header in response.headers {
+            write!(self.stream, "{}: {}\r\n", header.field, header.value)?;
+        }
+        write!(
+            self.stream,
+            "Content-Length: {}\r\nConnection: close\r\n\r\n",
+            response.body.len()
+        )?;
+        self.stream.write_all(&response.body)?;
+        self.stream.flush()
+    }
+}
+
+fn is_http_token(byte: u8) -> bool {
+    byte.is_ascii_alphanumeric() || b"!#$%&'*+-.^_`|~".contains(&byte)
+}
 
 #[derive(Clone, Serialize, Deserialize)]
 struct Event {
@@ -1023,11 +1160,7 @@ fn header(name: &[u8], value: &[u8]) -> Header {
     Header::from_bytes(name, value).unwrap()
 }
 
-fn response(
-    status: u16,
-    body: impl Into<Vec<u8>>,
-    content_type: &str,
-) -> Response<std::io::Cursor<Vec<u8>>> {
+fn response(status: u16, body: impl Into<Vec<u8>>, content_type: &str) -> Response {
     Response::from_data(body)
         .with_status_code(StatusCode(status))
         .with_header(header(b"Content-Type", content_type.as_bytes()))
@@ -1035,7 +1168,7 @@ fn response(
         .with_header(header(b"X-Content-Type-Options", b"nosniff"))
 }
 
-fn json_response(status: u16, body: serde_json::Value) -> Response<std::io::Cursor<Vec<u8>>> {
+fn json_response(status: u16, body: serde_json::Value) -> Response {
     response(
         status,
         serde_json::to_vec(&body).unwrap_or_default(),
@@ -1066,12 +1199,7 @@ fn header_value<'a>(request: &'a Request, name: &str) -> Option<&'a str> {
     request
         .headers()
         .iter()
-        .find(|h| {
-            h.field
-                .as_str()
-                .as_bytes()
-                .eq_ignore_ascii_case(name.as_bytes())
-        })
+        .find(|h| h.field.as_bytes().eq_ignore_ascii_case(name.as_bytes()))
         .map(|h| h.value.as_str())
 }
 
@@ -1102,7 +1230,7 @@ fn handle(mut request: Request, state: &AppState) {
         ));
         return;
     }
-    let method = request.method().clone();
+    let method = *request.method();
     let path = request.url().split('?').next().unwrap_or("/").to_owned();
     if method == Method::Get && path == "/" {
         let html = PAGE.replace("__TOKEN__", &state.token);
@@ -1293,7 +1421,7 @@ fn parse_byte_range(range: Option<&str>, size: usize) -> Result<Option<(usize, u
     Ok(Some((start, end)))
 }
 
-fn video_response(request: &Request, data: Vec<u8>) -> Response<std::io::Cursor<Vec<u8>>> {
+fn video_response(request: &Request, data: Vec<u8>) -> Response {
     let size = data.len();
     let selected = parse_byte_range(header_value(request, "Range"), size);
     let (start, end, code) = match selected {
@@ -1302,13 +1430,13 @@ fn video_response(request: &Request, data: Vec<u8>) -> Response<std::io::Cursor<
         Err(()) => (size, size, 416),
     };
     if code == 416 {
-        return Response::from_data(Vec::new())
+        let response = Response::from_data(Vec::new())
             .with_status_code(StatusCode(416))
             .with_header(header(
                 b"Content-Range",
                 format!("bytes */{size}").as_bytes(),
-            ))
-            .with_header(header(b"Content-Length", b"0"));
+            ));
+        return response;
     }
     let (body, range_header) = if code == 206 {
         (
@@ -1326,13 +1454,291 @@ fn video_response(request: &Request, data: Vec<u8>) -> Response<std::io::Cursor<
     response
 }
 
+fn header_terminator(bytes: &[u8]) -> Option<usize> {
+    bytes.windows(4).position(|window| window == b"\r\n\r\n")
+}
+
+fn parse_header_block(bytes: &[u8]) -> Result<ParsedHeaders, (u16, String)> {
+    if bytes.len() > MAX_HTTP_HEADER_BYTES {
+        return Err((431, "Request headers exceed the 16 KiB limit.".into()));
+    }
+    let text =
+        std::str::from_utf8(bytes).map_err(|_| (400, "HTTP headers must be ASCII.".into()))?;
+    let Some(without_terminator) = text.strip_suffix("\r\n\r\n") else {
+        return Err((400, "Malformed HTTP request headers.".into()));
+    };
+    let lines = without_terminator.split("\r\n").collect::<Vec<_>>();
+    if lines.is_empty() {
+        return Err((400, "Malformed HTTP request headers.".into()));
+    }
+    if lines
+        .iter()
+        .any(|line| line.contains('\r') || line.contains('\n'))
+    {
+        return Err((400, "HTTP lines must end with CRLF.".into()));
+    }
+    let request_line = lines[0];
+    if request_line.len() > 4096 || !request_line.is_ascii() {
+        return Err((400, "Malformed HTTP request line.".into()));
+    }
+    if request_line
+        .bytes()
+        .any(|byte| (byte < 0x21 && byte != b' ') || byte == 0x7f)
+    {
+        return Err((400, "Malformed HTTP request line.".into()));
+    }
+    let mut parts = request_line.split(' ');
+    let method = match parts.next() {
+        Some("GET") => Method::Get,
+        Some("POST") => Method::Post,
+        Some(_) => return Err((405, "Only GET and POST are supported.".into())),
+        None => return Err((400, "Malformed HTTP request line.".into())),
+    };
+    let url = parts.next().unwrap_or_default();
+    let version = parts.next().unwrap_or_default();
+    if url.is_empty()
+        || !url.starts_with('/')
+        || parts.next().is_some()
+        || !matches!(version, "HTTP/1.0" | "HTTP/1.1")
+        || url.bytes().any(|byte| byte <= 0x20 || byte == 0x7f)
+    {
+        return Err((400, "Malformed HTTP request line.".into()));
+    }
+
+    let mut headers = Vec::new();
+    let mut content_length = None;
+    for line in lines.iter().skip(1) {
+        if line
+            .as_bytes()
+            .first()
+            .is_some_and(|byte| *byte == b' ' || *byte == b'\t')
+        {
+            return Err((
+                400,
+                "Obsolete folded HTTP headers are not supported.".into(),
+            ));
+        }
+        if headers.len() >= MAX_HTTP_HEADERS {
+            return Err((431, "Request contains more than 64 headers.".into()));
+        }
+        let line = line.as_bytes();
+        let Some(colon) = line.iter().position(|byte| *byte == b':') else {
+            return Err((400, "Malformed HTTP header.".into()));
+        };
+        let name = &line[..colon];
+        let value = line[colon + 1..]
+            .iter()
+            .copied()
+            .skip_while(|byte| *byte == b' ' || *byte == b'\t')
+            .collect::<Vec<_>>();
+        let value = value.strip_suffix(b"\r").unwrap_or(&value);
+        let header = Header::from_bytes(name, value)
+            .map_err(|_| (400, "Malformed or non-ASCII HTTP header.".into()))?;
+        if header.field.eq_ignore_ascii_case("transfer-encoding") {
+            return Err((400, "Transfer-Encoding is not supported.".into()));
+        }
+        if header.field.eq_ignore_ascii_case("content-length") {
+            if content_length.is_some() {
+                return Err((400, "Duplicate Content-Length is not supported.".into()));
+            }
+            content_length = Some(
+                header
+                    .value
+                    .parse::<usize>()
+                    .map_err(|_| (400, "Invalid Content-Length.".into()))?,
+            );
+        }
+        if header.field.eq_ignore_ascii_case("host")
+            && headers
+                .iter()
+                .any(|existing: &Header| existing.field.eq_ignore_ascii_case("host"))
+        {
+            return Err((400, "Duplicate Host header is not supported.".into()));
+        }
+        headers.push(header);
+    }
+    let content_length = content_length.unwrap_or(0);
+    if content_length > LIMIT {
+        return Err((413, "Request body exceeds the 10 MiB limit.".into()));
+    }
+    Ok(ParsedHeaders {
+        method,
+        url: url.to_owned(),
+        headers,
+        body_length: content_length,
+    })
+}
+
+#[cfg(test)]
+fn read_request_with_timeout(
+    stream: &mut TcpStream,
+    timeout: Duration,
+) -> Result<Request, (u16, String)> {
+    read_request_until(stream, Instant::now() + timeout)
+}
+
+fn read_request_until(stream: &mut TcpStream, deadline: Instant) -> Result<Request, (u16, String)> {
+    let mut bytes = Vec::with_capacity(MAX_HTTP_HEADER_BYTES.min(4096));
+    let header_end = loop {
+        if Instant::now() >= deadline {
+            return Err((408, "Request timed out.".into()));
+        }
+        if let Some(end) = header_terminator(&bytes) {
+            let length = end + 4;
+            if length > MAX_HTTP_HEADER_BYTES {
+                return Err((431, "Request headers exceed the 16 KiB limit.".into()));
+            }
+            break length;
+        }
+        if bytes.len() >= MAX_HTTP_HEADER_BYTES {
+            return Err((431, "Request headers exceed the 16 KiB limit.".into()));
+        }
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        if remaining.is_zero() {
+            return Err((408, "Request timed out.".into()));
+        }
+        stream
+            .set_read_timeout(Some(remaining.min(HTTP_READ_POLL)))
+            .map_err(|_| (400, "Could not configure request timeout.".into()))?;
+        let mut chunk = [0u8; 1024];
+        let capacity = (MAX_HTTP_HEADER_BYTES - bytes.len()).min(chunk.len());
+        match stream.read(&mut chunk[..capacity]) {
+            Ok(0) => {
+                return Err((
+                    400,
+                    "Connection closed before request headers completed.".into(),
+                ));
+            }
+            Ok(read) => bytes.extend_from_slice(&chunk[..read]),
+            Err(error)
+                if matches!(
+                    error.kind(),
+                    std::io::ErrorKind::WouldBlock
+                        | std::io::ErrorKind::TimedOut
+                        | std::io::ErrorKind::Interrupted
+                ) =>
+            {
+                continue;
+            }
+            Err(_) => return Err((400, "Could not read request headers.".into())),
+        }
+    };
+
+    let ParsedHeaders {
+        method,
+        url,
+        headers,
+        body_length,
+    } = parse_header_block(&bytes[..header_end])?;
+    let mut body = bytes[header_end..].to_vec();
+    if body.len() > body_length {
+        body.truncate(body_length);
+    }
+    while body.len() < body_length {
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        if remaining.is_zero() {
+            return Err((408, "Request timed out while reading the body.".into()));
+        }
+        stream
+            .set_read_timeout(Some(remaining.min(HTTP_READ_POLL)))
+            .map_err(|_| (400, "Could not configure request timeout.".into()))?;
+        let mut chunk = [0u8; 8192];
+        let capacity = (body_length - body.len()).min(chunk.len());
+        match stream.read(&mut chunk[..capacity]) {
+            Ok(0) => {
+                return Err((
+                    400,
+                    "Connection closed before request body completed.".into(),
+                ));
+            }
+            Ok(read) => body.extend_from_slice(&chunk[..read]),
+            Err(error)
+                if matches!(
+                    error.kind(),
+                    std::io::ErrorKind::WouldBlock
+                        | std::io::ErrorKind::TimedOut
+                        | std::io::ErrorKind::Interrupted
+                ) =>
+            {
+                continue;
+            }
+            Err(_) => return Err((400, "Could not read request body.".into())),
+        }
+    }
+    if Instant::now() > deadline {
+        return Err((408, "Request timed out while reading the body.".into()));
+    }
+    let response_stream = stream
+        .try_clone()
+        .map_err(|_| (400, "Could not configure response stream.".into()))?;
+    Ok(Request {
+        method,
+        url,
+        headers,
+        body: Cursor::new(body),
+        body_length: Some(body_length),
+        stream: response_stream,
+    })
+}
+
+fn write_error_response(stream: &mut TcpStream, status: u16, message: &str) {
+    let (reason, phrase) = match status {
+        400 => ("Bad Request", "Bad Request"),
+        405 => ("Method Not Allowed", "Method Not Allowed"),
+        408 => ("Request Timeout", "Request Timeout"),
+        413 => ("Payload Too Large", "Payload Too Large"),
+        431 => (
+            "Request Header Fields Too Large",
+            "Request Header Fields Too Large",
+        ),
+        _ => ("Bad Request", "Bad Request"),
+    };
+    let body = format!("{phrase}: {message}\n");
+    let _ = write!(
+        stream,
+        "HTTP/1.1 {status} {reason}\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        body.len()
+    );
+    let _ = stream.flush();
+}
+
+fn serve_connection(mut stream: TcpStream, accepted_at: Instant, state: &AppState) {
+    let _ = stream.set_write_timeout(Some(HTTP_REQUEST_TIMEOUT));
+    let deadline = accepted_at + HTTP_REQUEST_TIMEOUT;
+    match read_request_until(&mut stream, deadline) {
+        Ok(request) => handle(request, state),
+        Err((status, message)) => {
+            write_error_response(&mut stream, status, &message);
+        }
+    }
+}
+
 fn serve(mut state: AppState, port: u16) -> Result<(), String> {
     fs::create_dir_all(&state.root).map_err(|e| e.to_string())?;
-    let server = Server::http(format!("127.0.0.1:{port}")).map_err(|e| e.to_string())?;
+    let listener = TcpListener::bind(format!("127.0.0.1:{port}")).map_err(|e| e.to_string())?;
+    let (sender, receiver) =
+        mpsc::sync_channel::<(TcpStream, Instant)>(MAX_HTTP_QUEUED_CONNECTIONS);
+    let receiver = Arc::new(Mutex::new(receiver));
+    for _ in 0..MAX_HTTP_WORKERS {
+        let receiver = Arc::clone(&receiver);
+        let state = state.clone();
+        thread::spawn(move || {
+            loop {
+                let connection = receiver.lock().unwrap().recv();
+                match connection {
+                    Ok((stream, accepted_at)) => serve_connection(stream, accepted_at, &state),
+                    Err(_) => break,
+                }
+            }
+        });
+    }
     state.port = port;
     println!("Paper Animation: http://127.0.0.1:{port}");
-    for request in server.incoming_requests() {
-        handle(request, &state);
+    for stream in listener.incoming() {
+        let stream = stream.map_err(|error| error.to_string())?;
+        if sender.send((stream, Instant::now())).is_err() {
+            return Err("HTTP worker pool stopped.".into());
+        }
     }
     Ok(())
 }
@@ -1415,6 +1821,91 @@ mod tests {
         let mut padded = b"token".to_vec();
         padded.resize(261, 0);
         assert!(!constant_time_equal(b"token", &padded));
+    }
+
+    #[test]
+    fn http_request_parser_bounds_headers_and_body_framing() {
+        let valid =
+            b"POST /api/jobs HTTP/1.1\r\nHost: 127.0.0.1:8765\r\nContent-Length: 10\r\n\r\n";
+        let parsed = parse_header_block(valid).unwrap();
+        assert_eq!(parsed.method, Method::Post);
+        assert_eq!(parsed.url, "/api/jobs");
+        assert_eq!(parsed.headers.len(), 2);
+        assert_eq!(parsed.body_length, 10);
+
+        let oversized = vec![b'x'; MAX_HTTP_HEADER_BYTES + 1];
+        assert_eq!(parse_header_block(&oversized).unwrap_err().0, 431);
+        let too_many = format!(
+            "GET / HTTP/1.1\r\n{}\r\n",
+            (0..=MAX_HTTP_HEADERS)
+                .map(|index| format!("X-{index}: a\r\n"))
+                .collect::<String>()
+        );
+        assert_eq!(parse_header_block(too_many.as_bytes()).unwrap_err().0, 431);
+        assert_eq!(
+            parse_header_block(
+                b"POST /api/jobs HTTP/1.1\r\nContent-Length: 1\r\nContent-Length: 1\r\n\r\n"
+            )
+            .unwrap_err()
+            .0,
+            400
+        );
+        assert_eq!(
+            parse_header_block(b"POST /api/jobs HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n")
+                .unwrap_err()
+                .0,
+            400
+        );
+        let too_large = format!(
+            "POST /api/jobs HTTP/1.1\r\nContent-Length: {}\r\n\r\n",
+            LIMIT + 1
+        );
+        assert_eq!(parse_header_block(too_large.as_bytes()).unwrap_err().0, 413);
+        assert!(parse_header_block(b"GET / HTTP/1.1\r\nBad Header: x\r\n\r\n").is_err());
+        assert!(parse_header_block(b"GET / HTTP/1.1\nHost: localhost\r\n\r\n").is_err());
+    }
+
+    #[test]
+    fn http_transport_rejects_oversized_and_stalled_headers() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let oversized_server = thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            read_request_with_timeout(&mut stream, Duration::from_millis(300))
+                .unwrap_err()
+                .0
+        });
+        let mut client = TcpStream::connect(address).unwrap();
+        client
+            .write_all(&vec![b'x'; MAX_HTTP_HEADER_BYTES + 100])
+            .unwrap();
+        assert_eq!(oversized_server.join().unwrap(), 431);
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let timeout_server = thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            read_request_with_timeout(&mut stream, Duration::from_millis(100))
+                .unwrap_err()
+                .0
+        });
+        let mut client = TcpStream::connect(address).unwrap();
+        client.write_all(b"GET /partial").unwrap();
+        assert_eq!(timeout_server.join().unwrap(), 408);
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let body_timeout_server = thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            read_request_with_timeout(&mut stream, Duration::from_millis(100))
+                .unwrap_err()
+                .0
+        });
+        let mut client = TcpStream::connect(address).unwrap();
+        client
+            .write_all(b"POST /api/jobs HTTP/1.1\r\nContent-Length: 5\r\n\r\nab")
+            .unwrap();
+        assert_eq!(body_timeout_server.join().unwrap(), 408);
     }
 
     #[test]
