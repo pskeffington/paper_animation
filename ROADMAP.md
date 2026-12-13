@@ -75,7 +75,7 @@ The read-only Ubuntu 24.04 GitHub Actions run `49060972815` passed on image `ubu
 
 ### E01 font parser replacement trial — rejected for layout regression
 
-A temporary macOS trial replaced `ab_glyph`/`ttf-parser` with Skrifa 0.50.0 and Zeno 0.3.3. It removed `ttf-parser` from the dependency graph and passed six Rust tests, Clippy and the local advisory scan. Frame inspection showed larger text and different line wrapping from the established preview. The trial was discarded to preserve the working render. Keep the current pinned renderer and its unmaintained-parser warning pending independent review or a replacement that demonstrates equivalent layout. Detailed evidence is in [execution log](docs/EXECUTION_LOG.md).
+A temporary macOS trial replaced `ab_glyph`/`ttf-parser` with Skrifa 0.50.0 and Zeno 0.3.3. It removed `ttf-parser` from the dependency graph and passed six Rust tests, Clippy and the local advisory scan. Frame inspection showed larger text and different line wrapping from the established preview. The trial was discarded to preserve the working render. A second candidate, fontdue 0.9.5, was rejected after `cargo tree` showed it still depends on the same `ttf-parser` 0.25.1. Keep the current pinned renderer and its maintenance warning pending independent review or a replacement that demonstrates equivalent layout and removes the warning. Detailed evidence is in [execution log](docs/EXECUTION_LOG.md).
 
 ### E01 locked dependency license inventory — enumerated; independent review pending
 
@@ -83,7 +83,7 @@ A temporary macOS trial replaced `ab_glyph`/`ttf-parser` with Skrifa 0.50.0 and 
 
 ### E01 local subprocess output bounds — implemented on macOS
 
-Local subprocess stdout and stderr capture now stops at 32 MiB per stream and terminates an over-limit child. Job admission is capped at two active jobs and 100 retained UUID job folders, including folders from earlier server runs. Regressions exercise real subprocess overflow, active admission and retained-folder limits; all eight Rust tests, formatting, Clippy with warnings denied, and the current advisory scan pass. These controls reduce local resource exhaustion paths for PDF extraction and media tools; performance measurement and independent security review remain open. See [test plan](docs/TEST_PLAN.md) and [execution log](docs/EXECUTION_LOG.md).
+Local subprocess stdout and stderr capture now stops at 32 MiB per stream and terminates an over-limit child. Job admission is capped at two active jobs and 100 retained UUID job folders, including folders from earlier server runs. Regressions exercise real subprocess overflow, active admission and retained-folder limits; all eight Rust tests, formatting, Clippy with warnings denied, and the current advisory scan pass. GitHub Actions run `49062768744` passed the same eight tests plus format and Clippy on Ubuntu 24.04 / Rust 1.88.0. These controls reduce local resource exhaustion paths for PDF extraction and media tools; performance measurement and independent security review remain open. See [test plan](docs/TEST_PLAN.md) and [execution log](docs/EXECUTION_LOG.md).
 
 ### E02 — Document ingestion and evidence
 
