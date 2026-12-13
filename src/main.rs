@@ -924,14 +924,11 @@ fn json_response(status: u16, body: serde_json::Value) -> Response<std::io::Curs
 }
 
 fn local_host(request: &Request, port: u16) -> bool {
-    request
-        .headers()
-        .iter()
-        .find(|h| h.field.equiv("Host"))
-        .map(|h| {
-            let host = h.value.as_str();
-            host == format!("127.0.0.1:{port}") || host == format!("localhost:{port}")
-        })
+    host_is_local(header_value(request, "Host"), port)
+}
+
+fn host_is_local(host: Option<&str>, port: u16) -> bool {
+    host.map(|host| host == format!("127.0.0.1:{port}") || host == format!("localhost:{port}"))
         .unwrap_or(false)
 }
 
@@ -1144,40 +1141,45 @@ fn handle(mut request: Request, state: &AppState) {
     ));
 }
 
+fn parse_byte_range(range: Option<&str>, size: usize) -> Result<Option<(usize, usize)>, ()> {
+    let Some(range) = range else { return Ok(None) };
+    if size == 0 {
+        return Err(());
+    }
+    let range = range.strip_prefix("bytes=").ok_or(())?;
+    if range.contains(',') {
+        return Err(());
+    }
+    let (first, last) = range.split_once('-').ok_or(())?;
+    if last.contains('-') {
+        return Err(());
+    }
+    if first.is_empty() {
+        let suffix = last.parse::<usize>().map_err(|_| ())?;
+        if suffix == 0 {
+            return Err(());
+        }
+        return Ok(Some((size.saturating_sub(suffix), size)));
+    }
+    let start = first.parse::<usize>().map_err(|_| ())?;
+    let end = if last.is_empty() {
+        size
+    } else {
+        last.parse::<usize>().map_err(|_| ())?.min(size - 1) + 1
+    };
+    if start >= size || end <= start {
+        return Err(());
+    }
+    Ok(Some((start, end)))
+}
+
 fn video_response(request: &Request, data: Vec<u8>) -> Response<std::io::Cursor<Vec<u8>>> {
     let size = data.len();
-    let range = header_value(request, "Range");
-    let (start, end, code) = if let Some(range) = range.and_then(|r| r.strip_prefix("bytes=")) {
-        let parts: Vec<_> = range.split('-').collect();
-        if parts.len() != 2 {
-            (size, size, 416)
-        } else if parts[0].is_empty() {
-            match parts[1].parse::<usize>() {
-                Ok(suffix) if suffix > 0 => (size.saturating_sub(suffix), size, 206),
-                _ => (size, size, 416),
-            }
-        } else {
-            match parts[0].parse::<usize>() {
-                Ok(start) => {
-                    let end = if parts[1].is_empty() {
-                        size.saturating_sub(1)
-                    } else {
-                        parts[1]
-                            .parse::<usize>()
-                            .unwrap_or(usize::MAX)
-                            .min(size.saturating_sub(1))
-                    };
-                    if start >= size || end < start {
-                        (size, size, 416)
-                    } else {
-                        (start, end + 1, 206)
-                    }
-                }
-                Err(_) => (size, size, 416),
-            }
-        }
-    } else {
-        (0, size, 200)
+    let selected = parse_byte_range(header_value(request, "Range"), size);
+    let (start, end, code) = match selected {
+        Ok(None) => (0, size, 200),
+        Ok(Some((start, end))) => (start, end, 206),
+        Err(()) => (size, size, 416),
     };
     if code == 416 {
         return Response::from_data(Vec::new())
@@ -1276,7 +1278,37 @@ mod tests {
         assert!(create_job(&s, "source.exe", b"unsupported").is_err());
         assert!(create_job(&s, "source.pdf", b"not a PDF").is_err());
         assert!(create_job(&s, "empty.txt", b"").is_err());
+        assert!(create_job(&s, "large.txt", &vec![b'x'; LIMIT + 1]).is_err());
+        assert!(fs::read_dir(&root).unwrap().next().is_none());
         let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn host_and_token_checks_reject_mismatches() {
+        assert!(host_is_local(Some("127.0.0.1:8766"), 8766));
+        assert!(host_is_local(Some("localhost:8766"), 8766));
+        assert!(!host_is_local(Some("127.0.0.1:8765"), 8766));
+        assert!(!host_is_local(Some("example.com:8766"), 8766));
+        assert!(!host_is_local(None, 8766));
+        assert!(constant_time_equal(b"token", b"token"));
+        assert!(!constant_time_equal(b"token", b"wrong"));
+        let mut padded = b"token".to_vec();
+        padded.resize(261, 0);
+        assert!(!constant_time_equal(b"token", &padded));
+    }
+
+    #[test]
+    fn byte_ranges_are_bounded_and_single_range_only() {
+        assert_eq!(parse_byte_range(None, 10), Ok(None));
+        assert_eq!(parse_byte_range(Some("bytes=0-0"), 10), Ok(Some((0, 1))));
+        assert_eq!(parse_byte_range(Some("bytes=0-"), 10), Ok(Some((0, 10))));
+        assert_eq!(parse_byte_range(Some("bytes=4-99"), 10), Ok(Some((4, 10))));
+        assert_eq!(parse_byte_range(Some("bytes=-4"), 10), Ok(Some((6, 10))));
+        assert!(parse_byte_range(Some("bytes=-0"), 10).is_err());
+        assert!(parse_byte_range(Some("bytes=10-"), 10).is_err());
+        assert!(parse_byte_range(Some("bytes=4-3"), 10).is_err());
+        assert!(parse_byte_range(Some("bytes=0-1,4-5"), 10).is_err());
+        assert!(parse_byte_range(Some("bytes=0-0"), 0).is_err());
     }
 
     #[test]

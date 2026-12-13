@@ -43,7 +43,7 @@ E01 remains the current roadmap gate. Use these subpasses to coordinate implemen
 | Task | Parent | Scope and deliverable | Entry / acceptance |
 |---|---|---|---|
 | C01 | E01 | Reproduce historical prototype; inventory dependencies, exact upstream refs, licenses; establish the Rust-only baseline and report | COMPLETE on macOS; reproduce baseline and obtain actual renderer evidence; full E01 remains open |
-| C02 | E01 | Persist regression evidence; fix baseline defects required for safe local testing | C01 inspected; no regressions, unresolved dependency gates documented |
+| C02 | E01 | Persist regression evidence; fix baseline defects required for safe local testing | COMPLETE on macOS; Rust regressions pass; unresolved E01 gates documented |
 | C03 | E02 | Implement normalized ingestion, source assets and claim ledger | E01 accepted; fixture truth and security tests |
 | C04 | E03 | Implement schema validator, immutable revisions, editable storyboard and approval hash | E02 accepted; contract and approval tests |
 | C05 | E03/E06 | Extract orchestration/job services and append-only event model; retain deterministic workers; persistence and replay | C04 stable; event/state and restart tests; E06 acceptance still requires E04-E05 |

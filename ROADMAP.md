@@ -59,7 +59,11 @@ Gate: at least one actual working 2D path with inspected output, documented opti
 
 ### C01 baseline record — completed on macOS; E01 continues
 
-C01 reproduced the historical Python baseline from revision `37f14d3a1cc135d46daedd47a6353f410c1b7f4a4fe62b6a86b8b649a1abdb6e` with all three existing tests passing after eSpeak NG was built under `/private/tmp`. A Rust-only app and replacement tests now preserve the local upload/review/approval/render/preview/export workflow; its three tests passed and its browser playback advanced successfully. Details, exact commands, versions, artifact hashes and open gates are in [docs/DEPENDENCY_DECISION.md](docs/DEPENDENCY_DECISION.md) and [docs/EXECUTION_LOG.md](docs/EXECUTION_LOG.md). C01 does not accept E01. Next pass is C02: persist Rust regression evidence and harden safe local testing; independent license/security review and Linux remain pending.
+C01 reproduced the historical Python baseline from revision `37f14d3a1cc135d46daedd47a6353f410c1b7f4a4fe62b6a86b8b649a1abdb6e` with all three existing tests passing after eSpeak NG was built under `/private/tmp`. A Rust-only app and replacement tests preserve the local upload/review/approval/render/preview/export workflow; its tests passed and browser playback advanced successfully. Details, exact commands, versions, artifact hashes and open gates are in [docs/DEPENDENCY_DECISION.md](docs/DEPENDENCY_DECISION.md) and [docs/EXECUTION_LOG.md](docs/EXECUTION_LOG.md). C01 does not accept E01.
+
+### C02 regression and safe-local-testing follow-through — completed on macOS
+
+Five Rust tests pass with no skips: invalid/oversize uploads, unusable excerpts, real preview only after approval, host/token checks and bounded single byte ranges. `cargo fmt --check` and Clippy with warnings denied pass. A server smoke on custom port 8766 returned 200 for a matching Host and 403 for a mismatched Host. C02 is complete on macOS; E01 remains IN PROGRESS pending independent dependency/security review, Linux qualification, PDF truth-fixture validation and full audio/scientific review.
 
 ### E02 — Document ingestion and evidence
 

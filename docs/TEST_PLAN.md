@@ -25,7 +25,7 @@ Existing acceptance IDs remain valid. New checks extend coverage without changin
 
 | Test ID | Requirement / gate | Expected observable result |
 |---|---|---|
-| REG-01 | baseline / E01 | Existing three tests pass on actual host; no skipped required media run for accepted baseline; demo renders only after approval. |
+| REG-01 | baseline / E01 | Rust regressions for invalid uploads, unusable excerpts and actual approval/render preview pass on the actual host; no skipped required media run for accepted baseline; demo renders only after approval. The historical Python three-test run remains recorded separately. |
 | DEP-01 | NFR-06/12 / E01 | Exact upstream and dependency refs, license/asset/model terms, actual local smoke-test and selected baseline recorded. |
 | ING-01 | FR-01/02 / E02 | Fixture PDF pages, sections, figures/captions and locators match truth; immutable input hash matches. |
 | ING-02 | FR-02/03 / E02 | All known values, signs, units, denominators and uncertainty preserved; unreadable values blocked or flagged. |
