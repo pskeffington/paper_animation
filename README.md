@@ -30,6 +30,10 @@ flowchart TD
 
 Every factual scene must be traceable to supplied material or separately approved sources. Illustrations, structural predictions and observed measurements must be distinguishable.
 
+## Local operations console
+
+A working prototype is available. Run `python app.py` after installing the dependencies documented in [APP.md](APP.md). The browser dashboard shows real deterministic worker stages, event logs, an operator approval gate and a rendered 720p text animatic. Autonomous AI agents, biological mechanism rendering and a production release remain pending.
+
 ## Project records
 
 - [Engineering roadmap](ROADMAP.md)
@@ -42,7 +46,7 @@ Every factual scene must be traceable to supplied material or separately approve
 
 ## Status
 
-Engineering planning only. No application, dependency installation, tests, generated video, or release has been completed. The first implementation pass is E01.
+A local dashboard prototype has been implemented and exercised in a Linux container. Three automated tests and direct HTTP integration passed, including actual preview generation. Browser acceptance, macOS and PDF-path validation remain pending. E01 remains READY; upstream dependency qualification and full engineering milestones are not accepted.
 
 ## License
 

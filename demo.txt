@@ -1,0 +1,3 @@
+A biological manuscript preview fixture. This synthetic example demonstrates source-linked rendering without representing an actual experimental finding.
+
+DNA carries genetic information within cells. Proteins perform diverse functions, including catalyzing biochemical reactions and transporting molecules across biological membranes. The animation engine uses these sentences only as illustrative text and does not model molecular dynamics.

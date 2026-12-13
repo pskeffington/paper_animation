@@ -6,6 +6,10 @@ Build paper_animation: a reproducible local-first application that converts comp
 
 The initial release is PDF -> reviewable storyboard -> 2D animation + narration -> 1080p MP4, captions and provenance. The next release adds 3D biological scenes and desktop editing. Distributed rendering is a later deployment option.
 
+## Operator-console prototype
+
+A working early local dashboard now demonstrates observable deterministic processing workers, operator approval, narration and 720p text preview. See [APP.md](APP.md). It is a vertical integration spike, not acceptance of E01-E06. Preserve this working path while executing upstream qualification and replacing text-only adapters with validated scientific scene rendering. Extend the console with genuine model-backed agents and event adapters only after provider permissions, task contracts and source-review controls are established.
+
 ## Milestones
 
 | Milestone | Outcome checkpoint | Passes | Accountable role | Acceptance evidence | Status |

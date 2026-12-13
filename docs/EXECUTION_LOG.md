@@ -7,7 +7,7 @@
 | 2026-12-12 | Initialize engineering charter, roadmap, upstream register and architecture | main commit 0fcc39ee6d366cdfb57098cd1a3990af47e10ac796147ce4ef93187206368e06 | Planning documents committed |
 | 2026-12-12 | Expand roadmap into milestones, sequenced passes, engineering map, proposed test matrix and risk register | This documentation revision; verify main tree | Planning documents only |
 
-E01 remains READY. No upstream dependencies installed, smoke tests executed, application code implemented, or media rendered.
+E01 remains READY. Upstream dependency qualification is still pending. A separate operator-console prototype was implemented and tested locally on 2026-12-12 ET. See [APP.md](../APP.md) for exact prototype capabilities, test commands and limitations.
 
 ## Decision and risk register
 
@@ -28,3 +28,7 @@ E01 remains READY. No upstream dependencies installed, smoke tests executed, app
 ## Next ready action
 
 E01.1: inspect candidate upstream commits, entry points and licenses. Then E01.2-E01.4. Keep pass blocked from acceptance until actual smoke-test output is recorded.
+
+## Operator console prototype
+
+2026-12-12 ET: app.py, web/index.html, requirements.txt, demo.txt, tests/test_app.py and APP.md implement local observable deterministic workers, a source-review gate, narration, 720p excerpt animatics and exports. Linux/Python 3.13.5: 3/3 unit/integration tests passed; direct HTTP job flow and byte-range serving verified; missing mutation-token rejected; Python and JavaScript syntax checked. Demo media decoded successfully, 23.208008 seconds, SHA-256 e8ef935bdad0da30db09c6c6023c1d385fbadff7da6dd27e242e40a8238be159. Browser automation blocked by environment policy; PDF extraction, macOS, scientific/audio and visual browser acceptance pending. This prototype is not an accepted E01-E06 release or autonomous agent runtime.
