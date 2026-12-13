@@ -73,6 +73,14 @@ Five Rust tests pass with no skips: invalid/oversize uploads, unusable excerpts,
 
 The read-only Ubuntu 24.04 GitHub Actions run `49060972815` passed on image `ubuntu-24.04` version `20261129.29.1`, OS 24.04.5 x86_64, Rust 1.88.0, FFmpeg/ffprobe 6.1.1-3ubuntu5, Poppler 24.02.0 and eSpeak NG 1.51. Formatting passed, all six tests passed with zero ignored (including a real preview render/decode), and Clippy passed with warnings denied. This qualifies one Linux media/runtime environment; no Linux browser test, PDF truth fixture, persisted artifact hash or human visual/audio review was produced. Failed setup attempts and fixes are retained in the execution log.
 
+### E01 font parser replacement trial — rejected for layout regression
+
+A temporary macOS trial replaced `ab_glyph`/`ttf-parser` with Skrifa 0.50.0 and Zeno 0.3.3. It removed `ttf-parser` from the dependency graph and passed six Rust tests, Clippy and the local advisory scan. Frame inspection showed larger text and different line wrapping from the established preview. The trial was discarded to preserve the working render. Keep the current pinned renderer and its unmaintained-parser warning pending independent review or a replacement that demonstrates equivalent layout. Detailed evidence is in [execution log](docs/EXECUTION_LOG.md).
+
+### E01 locked dependency license inventory — enumerated; independent review pending
+
+`cargo metadata --locked` enumerated 73 resolved package records with no missing license expressions. The inventory records permissive SPDX variants plus Zlib-only `zlib-rs` and a target-specific LGPL alternative for `r-efi`; this metadata check does not substitute for reviewing license texts, notices or compatibility. `cargo audit` on the current lock reports zero vulnerabilities and one unmaintained `ttf-parser` warning. E01 remains IN PROGRESS pending independent review. See [dependency decision](docs/DEPENDENCY_DECISION.md) and [execution log](docs/EXECUTION_LOG.md).
+
 ### E02 — Document ingestion and evidence
 
 Owner: ingestion lead. Entry: E01 accepted. Implement PDF first. E02.1 normalize text, page locators, figures and captions; E02.2 preserve tables, numeric units, source IDs and warnings; E02.3 validate malformed/scanned PDFs, missing assets and path traversal; E02.4 emit document bundle and claim ledger from supplied content. Do not invent values for inaccessible tables. OCR, DOCX and LaTeX adapters follow the normalized contract.
