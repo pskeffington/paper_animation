@@ -11,7 +11,7 @@ This is a software engineering objective, not a new scientific investigation. Do
 - Repository: pskeffington/paper_animation; inspect current main and open pull requests before changing code.
 - Baseline for this directive: 5041b49e0d1bb412fade875042031a3a761c7eb51cf35655aead62e4c588dd09.
 - Read [AGENTS.md](AGENTS.md), [APP.md](APP.md), [ROADMAP.md](ROADMAP.md), [engineering map](docs/ENGINEERING_MAP.md), [architecture](docs/ARCHITECTURE.md), [upstream register](docs/UPSTREAM.md), [acceptance matrix](docs/ACCEPTANCE.md), [execution log](docs/EXECUTION_LOG.md), and the specifications below.
-- Existing executable baseline: app.py, web/index.html, tests/test_app.py, demo.txt, requirements.txt. Preserve their working functionality while incrementally replacing prototype internals.
+- Historical executable baseline at 5041b49: Python `app.py`, `web/index.html`, `tests/test_app.py`, `demo.txt` and `requirements.txt`; C01 reproduced it on macOS. Active target is Rust-only: `Cargo.toml`, `Cargo.lock`, `src/`, Rust tests, `web/index.html` and `demo.txt`. Preserve the demonstrated local workflow and acceptance behavior in Rust; do not retain Python fallback code.
 - Prefer Mac Operations at /Volumes/Research.Databases/GitHub/paper_animation when available; verify the actual path and host. Qualify Linux separately. Never assume host, credentials, GPU or tool availability.
 
 ## Required specifications
@@ -30,7 +30,7 @@ These are implementation requirements, not statements of current functionality. 
 1. Inspect current checkout, branch, changes, repository instructions, CI and open PRs. Record exact baseline and working-tree status. Do not discard existing user work.
 2. Read the next READY pass and all prerequisites. Select one small deliverable. Create a scoped branch or use the explicitly authorized branch. Keep unrelated changes out.
 3. Establish the baseline: inspect local tool versions and run the existing test suite on the actual host. Record any skipped media tests or unavailable tools as UNTESTED, not PASS. Inspect an actual rendered preview and compare known fixture excerpts.
-4. Implement the scoped task, preserving the local fallback and existing operator workflow. Prefer a small modular adapter over a wholesale rewrite. Keep external engines and model weights out of Git unless separately approved.
+4. Implement the scoped task, preserving the local operator workflow and explicit approval gate. Keep project runtime and tests in Rust. Keep external engines and model weights out of Git unless separately approved.
 5. Add positive and negative tests mapped to requirement IDs. Execute targeted tests and the entire applicable regression suite. Validate output files, browser behavior, and media when affected. Do not loosen tests to pass an implementation.
 6. Perform a separate security/license review and independent QA when resources exist. If independent reviewers are unavailable, record PENDING. Human biological and audio/video acceptance cannot be self-certified by the producing model.
 7. Update requirements only through an explicit decision. Update ROADMAP.md and docs/EXECUTION_LOG.md with exact commands, host, revision, test counts including skips/failures, artifact hashes, defects, decision and next action. Never claim a test, subagent, deployment or review ran without evidence.
@@ -42,8 +42,8 @@ E01 remains the current roadmap gate. Use these subpasses to coordinate implemen
 
 | Task | Parent | Scope and deliverable | Entry / acceptance |
 |---|---|---|---|
-| C01 | E01 | Reproduce existing prototype; inventory executable and model dependencies, exact upstream refs, licenses; establish locked baseline and report | READY; reproduce baseline and obtain actual renderer evidence |
-| C02 | E01 | Persist regression evidence; fix baseline defects required for safe local testing | C01 inspected; no regressions, unresolved dependency gates documented |
+| C01 | E01 | Reproduce historical prototype; inventory dependencies, exact upstream refs, licenses; establish the Rust-only baseline and report | COMPLETE on macOS; reproduce baseline and obtain actual renderer evidence; full E01 remains open |
+| C02 | E01 | Persist regression evidence; fix baseline defects required for safe local testing | COMPLETE on macOS; Rust regressions pass; unresolved E01 gates documented |
 | C03 | E02 | Implement normalized ingestion, source assets and claim ledger | E01 accepted; fixture truth and security tests |
 | C04 | E03 | Implement schema validator, immutable revisions, editable storyboard and approval hash | E02 accepted; contract and approval tests |
 | C05 | E03/E06 | Extract orchestration/job services and append-only event model; retain deterministic workers; persistence and replay | C04 stable; event/state and restart tests; E06 acceptance still requires E04-E05 |
@@ -65,18 +65,18 @@ Run from the verified repository root with the project environment activated:
 ```sh
 git status --short
 git rev-parse HEAD
-python --version
-python -m pip --version
-python -m pip check
+rustc --version
+cargo --version
+cargo fmt --check
+cargo test --locked
 ffmpeg -version
 ffprobe -version
 pdftotext -v
-python -m unittest discover -s tests -v
-python app.py
+cargo run --locked
 ```
 
 Check eSpeak or eSpeak NG availability and exact version. Review APP.md for installation. Do not invent success if an executable is missing. Open the local console at http://127.0.0.1:8765, upload demo.txt, inspect source and scenes, approve, verify actual playback/captions/exports, and record browser/platform evidence. The commands above are instructions, not an execution record for this directive.
 
 ## Definition of done
 
-Every accepted task has a requirement ID, scoped diff, reproducible command, test evidence, output inspection if applicable, review result, unresolved limitations and next gate. Keep the working prototype launchable throughout. An app that displays fabricated status animations or only produces text slides does not satisfy the full biological animation objective.
+Every accepted task has a requirement ID, scoped diff, reproducible command, test evidence, output inspection if applicable, review result, unresolved limitations and next gate. Keep the Rust application launchable throughout. An app that displays fabricated status animations or only produces text slides does not satisfy the full biological animation objective.

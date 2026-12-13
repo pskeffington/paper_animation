@@ -1,0 +1,63 @@
+name: Linux qualification
+
+on:
+  push:
+    branches:
+      - "codex/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    name: Ubuntu 24.04 / Rust 1.88.0
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Fetch triggering commit in SHA-256 object format
+        env:
+          GIT_TERMINAL_PROMPT: "0"
+        run: |
+          git init --object-format=sha256
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          git fetch --no-tags --depth=1 origin "$GITHUB_SHA"
+          git checkout --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+
+      - name: Install media and font tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends --yes \
+            espeak-ng ffmpeg fonts-dejavu-core poppler-utils
+
+      - name: Install minimum supported Rust toolchain
+        run: |
+          rustup toolchain install 1.88.0 --profile minimal
+          rustup component add --toolchain 1.88.0 rustfmt clippy
+
+      - name: Record Linux tool versions and encoders
+        run: |
+          uname -a
+          rustc +1.88.0 --version
+          cargo +1.88.0 --version
+          ffmpeg -version | head -n 1
+          ffprobe -version | head -n 1
+          ffmpeg -hide_banner -encoders | grep -E 'libx264| AAC '
+          pdftotext -v 2>&1 | head -n 1
+          espeak-ng --version
+
+      - name: Check formatting
+        run: cargo +1.88.0 fmt --check --all
+
+      - name: Run unit and media integration tests
+        run: cargo +1.88.0 test --locked --all-targets -- --nocapture
+
+      - name: Run Clippy
+        run: cargo +1.88.0 clippy --locked --all-targets -- -D warnings
+
+      - name: Audit locked Rust dependencies
+        run: |
+          cargo +1.88.0 install cargo-audit --version 0.23.0 --locked --root "$RUNNER_TEMP/cargo-audit"
+          "$RUNNER_TEMP/cargo-audit/bin/cargo-audit" --version
+          "$RUNNER_TEMP/cargo-audit/bin/cargo-audit" audit --file Cargo.lock

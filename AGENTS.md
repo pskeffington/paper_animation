@@ -17,4 +17,4 @@ For each completed pass, record commands, environment, commit, test results, art
 
 ## Codex execution requirements
 
-Follow CODEX.md task IDs and gates. Preserve app.py launch and existing tests during migration. Distinguish real model agents from deterministic workers and mocks. Implement typed task handoffs, persisted event evidence and immutable approval before model-backed rendering. Do not authorize external data transfer or publication implicitly. Record actual runtime tests and separate reviewer evidence; no unsupported maturity claims.
+Follow CODEX.md task IDs and gates. The active application is Rust-only: preserve `cargo run` and Rust tests during development; do not reintroduce Python application code or manifests. The Python prototype is historical baseline evidence only. Distinguish real model agents from deterministic workers and mocks. Implement typed task handoffs, persisted event evidence and immutable approval before model-backed rendering. Do not authorize external data transfer or publication implicitly. Record actual runtime tests and separate reviewer evidence; no unsupported maturity claims.

@@ -32,7 +32,7 @@ Every factual scene must be traceable to supplied material or separately approve
 
 ## Local operations console
 
-A working prototype is available. Run `python app.py` after installing the dependencies documented in [APP.md](APP.md). The browser dashboard shows real deterministic worker stages, event logs, an operator approval gate and a rendered 720p text animatic. Autonomous AI agents, biological mechanism rendering and a production release remain pending.
+A Rust-only working prototype is available. Run `cargo run --locked` after installing the tools documented in [APP.md](APP.md). The browser dashboard shows deterministic worker stages, event logs, an operator approval gate and a rendered 720p text animatic. Autonomous AI agents, biological mechanism rendering and a production release remain pending. Python source and manifests were removed; the earlier Python prototype is recorded only as historical baseline evidence.
 
 ## Project records
 
@@ -52,7 +52,7 @@ A working prototype is available. Run `python app.py` after installing the depen
 
 ## Status
 
-A local dashboard prototype has been implemented and exercised in a Linux container. Three automated tests and direct HTTP integration passed, including actual preview generation. Browser acceptance, macOS and PDF-path validation remain pending. E01 remains READY; upstream dependency qualification and full engineering milestones are not accepted.
+A Rust-only dashboard has been exercised on macOS 27.2.1 arm64 and in a hosted Ubuntu 24.04.5 x86_64 runtime. Formatting, all 6/6 tests, Clippy with warnings denied, and a synthetic preview decode passed on both Linux and macOS; browser upload/review/approval/playback was observed on macOS. Linux browser and PDF truth-fixture validation, independent dependency/security review, full scientific/audio review and Kubernetes deployment remain pending or untested. E01 remains IN PROGRESS; no later roadmap gate is accepted.
 
 ## License
 

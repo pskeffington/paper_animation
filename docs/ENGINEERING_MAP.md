@@ -84,7 +84,7 @@ Use an isolated per-job workspace outside the source repository, with read-only 
 
 ## Implementation strategy
 
-- Prefer Python orchestration and existing renderers; lock exact dependencies after E01.
+- Use Rust for application orchestration and renderer adapters; lock exact dependencies after E01.
 - Choose deterministic Matplotlib or another tested minimal 2D adapter, with FFmpeg composition; consider Remotion only if measured requirements justify it.
 - Prefer project-owned schemas and small interoperability adapters over copying entire upstream applications.
 - Optional local TTS/model planning behind stable interfaces. Always retain editable deterministic/manual inputs.

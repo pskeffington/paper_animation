@@ -1,6 +1,6 @@
 # Observable worker and AI agent runtime
 
-Target implementation: E03 interfaces and E06 operational integration. Baseline app.py has eight deterministic stage workers and a one-second polling dashboard; no autonomous LLM agents. This specification governs real execution, not a simulation.
+Target implementation: E03 interfaces and E06 operational integration. The Rust application currently has eight deterministic stage workers and a one-second polling dashboard; no autonomous LLM agents. This specification governs real execution, not a simulation.
 
 ## 1. Roles and dispatch graph
 

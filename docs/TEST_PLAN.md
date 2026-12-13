@@ -21,15 +21,22 @@ Create small project-authored or explicitly redistributable fixtures under tests
 
 ## 3. Traceable test cases
 
-Existing acceptance IDs remain valid. New checks extend coverage without changing prior gates. Implement under tests/ with stable names and map each run to the IDs below.
+Existing acceptance IDs remain valid. New checks extend coverage without changing prior gates. Implement in Rust unit or integration test modules (`#[cfg(test)]` and `tests/`) with stable names and map each run to the IDs below.
 
 | Test ID | Requirement / gate | Expected observable result |
 |---|---|---|
-| REG-01 | baseline / E01 | Existing three tests pass on actual host; no skipped required media run for accepted baseline; demo renders only after approval. |
+| REG-01 | baseline / E01 | Rust regressions for invalid uploads, unusable excerpts and actual approval/render preview pass on the actual host; no skipped required media run for accepted baseline; demo renders only after approval. The historical Python three-test run remains recorded separately. |
 | DEP-01 | NFR-06/12 / E01 | Exact upstream and dependency refs, license/asset/model terms, actual local smoke-test and selected baseline recorded. |
-| ING-01 | FR-01/02 / E02 | Fixture PDF pages, sections, figures/captions and locators match truth; immutable input hash matches. |
+| ING-01 | FR-01/02 / E02 | Fixture PDF pages, sections, figures/captions and locators match truth; immutable input hash matches. The current two-page synthetic fixture verifies PDF page text, page locators and source hash on the E01 baseline; fuller section/table/figure truth remains E02 work. |
 | ING-02 | FR-02/03 / E02 | All known values, signs, units, denominators and uncertainty preserved; unreadable values blocked or flagged. |
 | SEC-01 | NFR-02/03 / E02 | Wrong type, corrupt/empty/oversize input, traversal, escaping symlink and embedded instructions do not execute or access outside job. |
+| SEC-03 | NFR-04 / E01 | A local subprocess that exceeds the per-stream output budget is terminated and fails explicitly without unbounded capture. PDF text extraction additionally has an 8 MiB output and 500-page ceiling. |
+| PDF-SEC-01 | NFR-04 / E01 | A malformed PDF body with a valid header fails ingestion before review and creates no extracted document or video artifact. |
+| PDF-SEC-02 | NFR-04 / E01 | An encrypted PDF without an explicitly supplied password fails ingestion before review and creates no extracted document or video artifact. |
+| PDF-SEC-03 | FR-02 / E01 | An image-only PDF with no extractable text fails with an explicit OCR-not-implemented message before review and creates no extracted document or video artifact. |
+| PDF-SEC-04 | NFR-04 / E01 | Excess page separators are rejected after collecting at most 501 page strings; a real 500-page PDF extracted by Poppler with its trailing form feed remains accepted, while page 501 is rejected. |
+| HTTP-SEC-02 | NFR-02/03/04 / E01 | Header bytes/count and body length are bounded; duplicate framing headers and transfer encoding are rejected; stalled header/body reads expire against a total deadline; worker concurrency and accepted-connection queue are fixed bounds. |
+| RES-01 | NFR-04 / E01 | Active jobs, retained job folders and subprocess output are capped; requests beyond the configured limits fail with an actionable error. |
 | SCH-01 | FR-04 / E03 | Valid schema and references accepted; missing/bad IDs, enums, parameters, durations or unknown version rejected. |
 | EVD-01 | FR-03/04, NFR-09 / E03 | Every factual scene resolves to reviewed evidence; invented quantity/citation/causality rejected or routed to review. |
 | APR-01 | FR-05, NFR-08 / E03 | Edit creates revision; old approval rejected; approval replay does not start duplicate render; no media before valid approval. |
@@ -62,13 +69,13 @@ For each state-changing API/CLI operation test wrong job ID, invalid/stale revis
 
 ## 5. CI and release gates
 
-Implement CI in .github/workflows/ after E01 dependency baseline. Test Python version(s) and Linux/macOS supported in dependency decision; actual install jobs must run required media dependencies. Separate fast unit/contract tests, media integration, browser tests and optional Blender/real local model qualification. Credential-dependent or unavailable hardware tests can be explicitly UNTESTED in CI, but the corresponding acceptance gate cannot be accepted without actual authorized execution. No real manuscript contents in public CI or logs. Pin action revisions and package locks, restrict workflow permissions, scan dependency vulnerabilities/secrets and preserve evidence. Use timeouts and bounded artifact retention. A successful CI run alone does not establish scientific or human playback acceptance.
+Implement CI in .github/workflows/ after E01 dependency baseline. Test Rust toolchains and Linux/macOS supported in dependency decision; actual install jobs must run required media dependencies. Separate fast unit/contract tests, media integration, browser tests and optional Blender/real local model qualification. Credential-dependent or unavailable hardware tests can be explicitly UNTESTED in CI, but the corresponding acceptance gate cannot be accepted without actual authorized execution. No real manuscript contents in public CI or logs. Pin action revisions and package locks, restrict workflow permissions, scan dependency vulnerabilities/secrets and preserve evidence. Use timeouts and bounded artifact retention. A successful CI run alone does not establish scientific or human playback acceptance.
 
 Existing reproducible entry point:
 ```sh
-python -m pip check
-python -m compileall -q app.py tests
-python -m unittest discover -s tests -v
+cargo fmt --check
+cargo test --locked
+cargo clippy --locked --all-targets -- -D warnings
 ```
 Extend test commands only after implementing and documenting them. Use actual browser tooling where available; a blocked browser is UNTESTED, not PASS. Media probe/decode must be run against actual generated artifacts. Verify all new links/contracts in documentation revisions. Do not add a CI badge for unrun workflows.
 
