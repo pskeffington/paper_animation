@@ -1,40 +1,111 @@
-# Engineering roadmap
+# Engineering delivery roadmap
 
-## Outcome
+## Objective and scope
 
-A reproducible, local-first paper-to-animation application that produces a scientifically faithful, accessible video package from a completed biological manuscript. No novel scientific investigation is required.
+Build paper_animation: a reproducible local-first application that converts completed biological and biomedical manuscripts into narrated, editable, scientifically faithful animated video. Deliver engineering capabilities; do not conduct new scientific investigations. Support other disciplines through adapters after the biological workflow is accepted.
 
-## Delivery gates
+The initial release is PDF -> reviewable storyboard -> 2D animation + narration -> 1080p MP4, captions and provenance. The next release adds 3D biological scenes and desktop editing. Distributed rendering is a later deployment option.
 
-| ID | Pass | Dependency | Deliverable and acceptance | Status |
+## Milestones
+
+| Milestone | Outcome checkpoint | Passes | Accountable role | Acceptance evidence | Status |
+|---|---|---|---|---|---|
+| M01 | Reproducible development baseline | E01 | Engineering lead | Pinned candidates, license/security decisions and smoke-test evidence | READY |
+| M02 | Manuscript becomes a validated scene plan | E02-E03 | Ingestion and scene lead | Fixture extraction report, validated claims and storyboard, negative tests | NOT STARTED |
+| M03 | Working local 2D video application | E04-E06 | Integration lead | Actual narrated 1080p video package, source audit, CLI integration tests and review | NOT STARTED |
+| M04 | Biological animation and desktop workflow | E07-E08 | Rendering/desktop lead | Actual structure-based clips, editable timeline, Mac and Linux user-flow evidence | NOT STARTED |
+| M05 | Qualified release | E09 | Release lead | Reproducible install, CI, independent security, science and media acceptance | NOT STARTED |
+| M06 | Distributed renderer | E10 | Platform lead | Multi-worker execution, cancellation and failure recovery evidence | DEFERRED |
+
+Milestones are accepted only after their constituent gates pass. Roles are functional assignments, not claims of agents being active. The [engineering map](docs/ENGINEERING_MAP.md) defines interfaces and ownership. The [acceptance matrix](docs/ACCEPTANCE.md) defines proposed test thresholds. No dates or throughput estimates are committed before baseline measurement.
+
+## Pass register
+
+| Pass | Purpose | Prerequisites | Deliverable / gate | Status |
 |---|---|---|---|---|
-| E01 | Upstream evaluation | None | docs/DEPENDENCY_DECISION.md; pin candidate revisions, record licenses and transitive obligations, run documented smoke tests on target host(s), choose a minimal baseline. | READY |
-| E02 | Manuscript ingestion | E01 | Extract a licensed PDF fixture into normalized text, figures, tables and page/section locators; verify fixture contents and source hashes. | NOT STARTED |
-| E03 | Scene contract | E02 | Versioned storyboard JSON Schema, deterministic example and validator; reject missing references, unknown scene kinds and invalid timing. | NOT STARTED |
-| E04 | 2D rendering | E03 | Render an annotated pathway, source-derived chart and text/figure scene; verify layout, source numbers and repeatable frame output. | NOT STARTED |
-| E05 | Narration and composition | E03, E04 | Generate or accept narration, derive timeline and subtitles from measured audio; compose H.264 MP4 with FFmpeg; validate duration and alignment. | NOT STARTED |
-| E06 | End-to-end CLI | E02-E05 | Produce a complete local video package from a licensed biomedical fixture, with source manifest, logs and editable storyboard; review actual output. | NOT STARTED |
-| E07 | Molecular and cell rendering | E06 | Optional Blender adapter; use approved PDB/mmCIF assets; validate geometry, labels, motion provenance and documented fallback. | NOT STARTED |
-| E08 | Desktop editor | E06 | Import, inspect source evidence, edit storyboard, preview, cancel and export; test on macOS and Linux. | NOT STARTED |
-| E09 | Release qualification | E07, E08 | Document installation, lock dependencies, audit licenses and security, run cross-platform tests, inspect rendered audio/video and record release acceptance. | NOT STARTED |
-| E10 | Distributed rendering | E09 | Optional queue and isolated render workers; test retry, idempotency, cancellation, artifact integrity and multi-host failure recovery. | DEFERRED |
+| E01 | Evaluate upstream dependencies | None | docs/DEPENDENCY_DECISION.md; pinned revisions, licenses, isolated smoke tests, baseline choice | READY |
+| E02 | Ingest manuscript and evidence | E01 | src/paper_animation/ingest, evidence, fixture and extraction report; verify source locators and hashes | NOT STARTED |
+| E03 | Construct scene contract | E02 | schemas, planner, validator, deterministic storyboard fixture; reject invalid inputs | NOT STARTED |
+| E04 | Render 2D animated scenes | E03 | render2d adapter; biological diagram, source-derived chart and paper figure scene | NOT STARTED |
+| E05 | Synchronize audio and video | E03, E04 | audio, compose modules; measured timeline, SRT/VTT, H.264 MP4 | NOT STARTED |
+| E06 | Integrate local CLI | E02-E05 | installable CLI, one complete biomedical demo, QA report, reproducible runbook | NOT STARTED |
+| E07 | Integrate 3D biology | E06 | render3d adapter, structure provenance, molecular scene, fallback; cell scenes after molecular gate | NOT STARTED |
+| E08 | Add desktop workflow | E06 | desktop adapter, storyboard editor, source inspection, preview/cancel/export on macOS and Linux | NOT STARTED |
+| E09 | Qualify release | E07, E08 | cross-platform builds, CI, dependency/security report, reviewed media and release checklist | NOT STARTED |
+| E10 | Scale rendering | E09 | optional queue, workers, isolated jobs, artifact store, retry/cancel/recovery tests | DEFERRED |
 
-## Active pass E01
+## Execution cards
 
-Accountable role: engineering lead. Review roles: dependency/security reviewer, rendering engineer and QA reviewer. These are role assignments, not evidence of executed delegation.
+Each pass owns one verifiable outcome. On failure, retain logs, do not promote the gate, and revert or quarantine only the failed change. Re-run its acceptance tests before promotion. Record actual commands, versions, host, commit, artifacts and reviewer in [execution log](docs/EXECUTION_LOG.md).
 
-1. Select two lightweight storyboard/2D candidates and one molecular candidate from docs/UPSTREAM.md.
-2. Record exact upstream commits, install requirements and source/model/asset licenses. Inspect upstream code before executing it.
-3. Use isolated environments with pinned dependencies and a non-sensitive, redistributable sample. Test local/offline behavior, renderer availability, FFmpeg encoders and failure paths on macOS and Linux as available.
-4. Record commands, OS/CPU/GPU, dependency versions, runtime, exit codes, output hashes and visual review results in docs/DEPENDENCY_DECISION.md. Mark untested targets explicitly.
-5. Select the baseline and fallback based on execution evidence, license compatibility, output fidelity and operational cost. Do not adopt a dependency solely because it has a popular repository or polished demo.
+### E01 — Dependency evaluation (active; READY)
 
-Acceptance: at least one working 2D path and one documented decision on the optional 3D adapter. Failed gates remain open; keep planning records and do not claim production readiness. No upstream code or model weights are vendored before review.
+Owner: engineering lead. Independent reviewers: dependency/security and QA.
 
-## Release scope decisions
+- E01.1 Inspect exact upstream commits, entry points, dependencies, license files and model/media terms. Compare Devkota Paper2Video and paper-motion-video first; assess AmadeusBio separately for 3D. Check alternative minimal native Matplotlib/FFmpeg path.
+- E01.2 Create isolated reproducible environments on available macOS and Linux targets; inspect dependencies and commands before execution. Use a project-authored, non-sensitive, redistributable fixture; verify FFmpeg encoders and local/offline behavior.
+- E01.3 Execute smoke tests for storyboard/2D rendering and audio/composition; log runtime, CPU/GPU, memory and outputs. Assess feasibility of Blender without making it an MVP blocker.
+- E01.4 Write docs/DEPENDENCY_DECISION.md with exact revision pins, license obligations, selected baseline, fallback and unresolved targets.
 
-- CLI and deterministic 2D first; 3D is an optional adapter, not a mandatory blocker for first end-to-end execution.
-- No autonomous publication, no patient records in fixtures, no automatic submission or uploading to external model providers.
-- Start with PDF. DOCX, LaTeX, R Markdown and Quarto input adapters follow after the normalized contract is stable.
-- A human reviewer must check biological semantics, numerical fidelity and the final audio/video before release.
-- Desktop and Kubernetes integration follow a validated local pipeline. No schedule, hardware benchmark or cost estimate has been established.
+Gate: at least one actual working 2D path with inspected output, documented optional 3D decision, and no unresolved release-blocking license/security issue for selected baseline. Mark unavailable platforms untested. Do not vendor upstream code or weights before review.
+
+### E02 — Document ingestion and evidence
+
+Owner: ingestion lead. Entry: E01 accepted. Implement PDF first. E02.1 normalize text, page locators, figures and captions; E02.2 preserve tables, numeric units, source IDs and warnings; E02.3 validate malformed/scanned PDFs, missing assets and path traversal; E02.4 emit document bundle and claim ledger from supplied content. Do not invent values for inaccessible tables. OCR, DOCX and LaTeX adapters follow the normalized contract.
+
+Gate: expected fixture claims, numbers, figures and locators match the authored reference; extraction errors are explicit. Evidence: fixture manifest, unit tests, extraction report.
+
+### E03 — Storyboard and planning
+
+Owner: scene lead. Entry: E02 accepted. E03.1 specify versioned JSON schemas and stable IDs; E03.2 implement deterministic template planner and optional local-model planner behind a narrow interface; E03.3 allow only predefined scene kinds and validated data, not arbitrary model-generated code; E03.4 expose human approval/edit of claims and scenes before rendering.
+
+Gate: valid reference storyboard passes; bad source IDs, unsupported scene kind, missing evidence class, inconsistent timing and unapproved factual claim fail. Evidence: schemas, golden fixture and tests.
+
+### E04 — 2D rendering engine
+
+Owner: rendering lead. Entry: E03 accepted. E04.1 implement text and source-figure scenes; E04.2 animate pathway/cell schematic primitives with explicit illustrative labels; E04.3 animate source-backed charts and tables with unchanged values and units; E04.4 produce contact sheets, clip timing and renderer manifest.
+
+Gate: actual clips for figure, quantitative chart and biological pathway; repeat render under identical environment yields equivalent scene frames; no clipping, broken fonts or unmarked invented biology. Evidence: clips, frame hashes, contact sheets and reviewer record.
+
+### E05 — Narration and composition
+
+Owner: audio/media lead. Entry: E03 and E04 accepted. E05.1 support operator-provided audio first and optional local TTS after model-license review; E05.2 measure audio and derive caption/timeline timestamps; E05.3 compose clips with FFmpeg into MP4 and export SRT/VTT; E05.4 check sync, legibility, spoken scientific terminology and audio quality.
+
+Gate: playable output with audio and video, verified cue ordering and duration, full narration and caption coverage, inspected sample. Evidence: ffprobe JSON, QA report, audio/video.
+
+### E06 — CLI and complete 2D application
+
+Owner: integration lead. Entry: E02-E05 accepted. E06.1 implement doctor/ingest/plan/validate/render/package commands; E06.2 add per-job workspaces, cache keys, resumability, cancellation and useful errors; E06.3 run end-to-end on a licensed or project-authored biological manuscript fixture; E06.4 document install, input rights, commands and review steps.
+
+Gate: independently reproduced local job produces reviewed 1080p MP4, captions, editable storyboard, claims, manifest and QA report. Missing required assets must fail clearly; partial output cannot be marked complete. Evidence: runbook, clean environment logs, artifacts and sign-off.
+
+### E07 — Molecular and cellular 3D
+
+Owner: biological rendering lead. Entry: E06 accepted. E07.1 implement subprocess adapter for approved Blender-based tooling; E07.2 import approved structure assets with PDB/mmCIF IDs, chains and revision provenance; E07.3 render camera moves, binding/interaction diagrams and conformational transitions only when source-supported; E07.4 introduce membrane/cellular environments via separately reviewed assets. Distinguish static structures, predictions, illustrative motion and actual trajectories.
+
+Gate: at least one actual inspected molecular clip, with verified structure identity, evidence labels and render parameters. Cell scene expansion must pass the same review. If no 3D backend is available, keep 2D usable and record a blocked 3D gate.
+
+### E08 — Desktop editor
+
+Owner: application lead. Entry: E06 accepted; can proceed independently of E07 against stable adapter contracts. E08.1 choose UI toolkit only after portability spike; E08.2 implement import, source evidence inspection, storyboard and caption edits; E08.3 implement preview, render progress, cancellation and export; E08.4 verify macOS/Linux user flows and accessibility.
+
+Gate: installed application opens authorized fixture, edits scene, previews, cancels job and exports successfully on target hosts. Evidence: build logs, end-to-end tests and observed UI workflow. No toolkit commitment before evaluation.
+
+### E09 — Release qualification
+
+Owner: release lead. Entry: E07/E08 accepted for full release. E09.1 dependency locks, SBOM/license notices, packaging and clean install; E09.2 CI unit/integration/negative/security tests and regression fixtures; E09.3 platform acceptance, media accessibility, scientific content review and benchmark report; E09.4 release notes and explicit publication approval.
+
+Gate: all release-critical acceptance checks pass; no unresolved high-impact security, licensing or scientific fidelity issue; independent reviewer and operator acceptance. E06 may be delivered as an internal 2D milestone, not claimed as full release.
+
+### E10 — Distributed deployment (DEFERRED)
+
+Owner: platform lead. Entry: E09 accepted and a measured workload justifies scale. E10.1 job manifest and content-addressed artifact contract; E10.2 isolated render workers and queue; E10.3 retry/idempotency/cancel and failed-node recovery; E10.4 benchmark against local execution. Evaluate Kubernetes only after actual workload measurements.
+
+Gate: same approved job completes across worker configurations, results are validated and partial jobs safely recover; no private manuscript or credential leakage. Evidence: multi-host execution logs and throughput/resource measurements.
+
+## Critical path and constraints
+
+E01 -> E02 -> E03 -> E04 -> E05 -> E06 (first useful end-to-end deliverable).
+E06 -> E07 and E08 (parallel after contracts stabilize) -> E09 -> E10 (conditional).
+
+No external model calls without opt-in and appropriate data rights. No autonomous publication. No patient records in fixtures. Preserve MIT for project-owned code; third-party terms apply separately. The project is local-first, PDF-first and 2D-first; 3D, desktop and multi-node capability are staged rather than prerequisites to initial integration.

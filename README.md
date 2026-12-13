@@ -33,6 +33,9 @@ Every factual scene must be traceable to supplied material or separately approve
 ## Project records
 
 - [Engineering roadmap](ROADMAP.md)
+- [Engineering map](docs/ENGINEERING_MAP.md)
+- [Acceptance matrix](docs/ACCEPTANCE.md)
+- [Execution and decision log](docs/EXECUTION_LOG.md)
 - [Upstream dependency register](docs/UPSTREAM.md)
 - [Architecture and interfaces](docs/ARCHITECTURE.md)
 - [Agent instructions](AGENTS.md)

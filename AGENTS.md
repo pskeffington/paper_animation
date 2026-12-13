@@ -2,7 +2,7 @@
 
 The canonical objective is a software application that transforms supplied scientific papers into animated videos. This is an engineering project, not a scientific discovery program.
 
-Read README.md, ROADMAP.md, docs/ARCHITECTURE.md and docs/UPSTREAM.md before editing. Execute the first READY pass with its prerequisites satisfied. Keep one active integration pass at a time and update roadmap state with evidence.
+Read README.md, ROADMAP.md, docs/ARCHITECTURE.md, docs/ENGINEERING_MAP.md, docs/ACCEPTANCE.md, docs/EXECUTION_LOG.md and docs/UPSTREAM.md before editing. Execute the first READY pass with its prerequisites satisfied. Keep one active integration pass at a time and update roadmap state with evidence.
 
 - Engineering lead owns interface decisions and scope.
 - Ingestion engineer owns extraction and source locators.
