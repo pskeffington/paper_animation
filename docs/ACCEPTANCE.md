@@ -6,6 +6,7 @@ These are proposed acceptance targets, not test results. Actual thresholds may b
 |---|---|---|
 | E01 | DEP-01 | Exact upstream refs, license/notice obligations, package/model/asset terms and environment recorded; selected baseline runnable in isolation. |
 | E01 | PDF-SEC-01 | A PDF with a valid signature but malformed body fails ingestion before review and produces no document or video artifact. |
+| E01 | PDF-SEC-02 | An encrypted PDF without an explicitly supplied password fails ingestion before review and produces no document or video artifact. |
 | E02 | ING-01 | Expected document hash, section order, page locators and fixture figures/captions match truth manifest. |
 | E02 | ING-02 | All expected fixture numeric values and units preserved; missing/ambiguous extraction flagged, not invented. |
 | E02 | SEC-01 | Malformed files, excessive size, traversal and embedded document instructions cannot escape job boundary or trigger execution. |

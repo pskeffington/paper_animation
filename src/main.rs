@@ -1596,6 +1596,25 @@ mod tests {
     }
 
     #[test]
+    fn encrypted_pdf_fails_without_password_or_artifacts() {
+        assert!(executable(&["pdftotext"]).is_ok(), "Poppler is required");
+        let root = temp_root("encrypted-pdf");
+        let s = state(root.clone());
+        let bytes = include_bytes!("../tests/fixtures/encrypted_fixture.pdf");
+        let id = create_job(&s, "encrypted_fixture.pdf", bytes).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(30);
+        while s.jobs.lock().unwrap()[&id].status == "processing" && Instant::now() < deadline {
+            thread::sleep(Duration::from_millis(20));
+        }
+        let job = s.jobs.lock().unwrap()[&id].clone();
+        assert_eq!(job.status, "failed");
+        assert_eq!(job.stages["Ingestion"], "failed");
+        assert!(!root.join(&id).join("document.json").exists());
+        assert!(!root.join(&id).join("video.mp4").exists());
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
     fn real_preview_only_after_approval() {
         for tool in ["ffmpeg", "ffprobe"] {
             assert!(

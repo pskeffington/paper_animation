@@ -32,6 +32,7 @@ Existing acceptance IDs remain valid. New checks extend coverage without changin
 | SEC-01 | NFR-02/03 / E02 | Wrong type, corrupt/empty/oversize input, traversal, escaping symlink and embedded instructions do not execute or access outside job. |
 | SEC-03 | NFR-04 / E01 | A local subprocess that exceeds the per-stream output budget is terminated and fails explicitly without unbounded capture. PDF text extraction additionally has an 8 MiB output and 500-page ceiling. |
 | PDF-SEC-01 | NFR-04 / E01 | A malformed PDF body with a valid header fails ingestion before review and creates no extracted document or video artifact. |
+| PDF-SEC-02 | NFR-04 / E01 | An encrypted PDF without an explicitly supplied password fails ingestion before review and creates no extracted document or video artifact. |
 | RES-01 | NFR-04 / E01 | Active jobs, retained job folders and subprocess output are capped; requests beyond the configured limits fail with an actionable error. |
 | SCH-01 | FR-04 / E03 | Valid schema and references accepted; missing/bad IDs, enums, parameters, durations or unknown version rejected. |
 | EVD-01 | FR-03/04, NFR-09 / E03 | Every factual scene resolves to reviewed evidence; invented quantity/citation/causality rejected or routed to review. |
