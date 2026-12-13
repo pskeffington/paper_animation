@@ -296,14 +296,18 @@ fn set_job_status(state: &AppState, id: &str, status: &str) {
 }
 
 fn fail(state: &AppState, id: &str, stage: &str, error: &str) {
-    set_job_status(state, id, "failed");
-    event(
-        state,
-        id,
-        Some(stage),
-        "failed",
-        &error.chars().take(1200).collect::<String>(),
-    );
+    let mut jobs = state.jobs.lock().unwrap();
+    if let Some(job) = jobs.get_mut(id) {
+        job.status = "failed".into();
+        job.stages.insert(stage.to_owned(), "failed".into());
+        job.events.push(Event {
+            time: local_clock(),
+            stage: stage.to_owned(),
+            state: "failed".into(),
+            message: error.chars().take(1200).collect(),
+        });
+        let _ = save_job(state, job);
+    }
 }
 
 fn read_limited(reader: impl Read, limit: usize) -> Result<Vec<u8>, String> {
