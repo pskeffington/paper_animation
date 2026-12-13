@@ -25,6 +25,8 @@ The current project implementation uses a small Rust application with pinned dir
 
 License inventory (2026-12-12 ET): `CARGO_HOME=/private/tmp/paper-animation-cargo-home cargo metadata --locked --format-version 1` enumerated 73 locked package records including the workspace crate; all 73 declare license expressions. Reported expressions include MIT, Apache-2.0, BSD-3-Clause, 0BSD, Unlicense, Zlib, Unicode-3.0 and LLVM-exception variants. `zlib-rs` 0.6.9 declares Zlib; target-specific `r-efi` 5.3.0 declares `MIT OR Apache-2.0 OR LGPL-2.1-or-later`. This is package metadata, not verification of bundled license texts, notices, or legal compatibility, and remains pending independent review. `ab_glyph` depends on `ttf-parser` 0.25.1, which RustSec marks unmaintained (RUSTSEC-2026-0192) with no fixed version. It reads only fixed, administrator-installed system font paths; the app does not accept font files from uploads. This narrows exposure but does not resolve the maintenance concern; independent security review remains pending.
 
+The full locked registry-package/license-expression snapshot and a repository asset/runtime-tool inventory are in [THIRD_PARTY_INVENTORY.md](THIRD_PARTY_INVENTORY.md). The snapshot distinguishes declared crate metadata from legal review and does not stand in for release notices or an SBOM.
+
 External local tools required by the current path:
 
 - FFmpeg and ffprobe with `libx264` and AAC encoders for composition and decode checks.
