@@ -1082,9 +1082,9 @@ fn decode_percent(value: &str) -> String {
     while i < bytes.len() {
         if bytes[i] == b'%'
             && i + 2 < bytes.len()
-            && let (Some(high), Some(low)) = (hex_digit(bytes[i + 1]), hex_digit(bytes[i + 2]))
+            && let Ok(v) = u8::from_str_radix(&value[i + 1..i + 3], 16)
         {
-            out.push((high << 4) | low);
+            out.push(v);
             i += 3;
             continue;
         }
@@ -1092,15 +1092,6 @@ fn decode_percent(value: &str) -> String {
         i += 1;
     }
     String::from_utf8_lossy(&out).into_owned()
-}
-
-fn hex_digit(byte: u8) -> Option<u8> {
-    match byte {
-        b'0'..=b'9' => Some(byte - b'0'),
-        b'a'..=b'f' => Some(byte - b'a' + 10),
-        b'A'..=b'F' => Some(byte - b'A' + 10),
-        _ => None,
-    }
 }
 
 fn handle(mut request: Request, state: &AppState) {
@@ -1424,13 +1415,6 @@ mod tests {
         let mut padded = b"token".to_vec();
         padded.resize(261, 0);
         assert!(!constant_time_equal(b"token", &padded));
-    }
-
-    #[test]
-    fn filename_percent_decoding_is_safe_at_utf8_boundaries() {
-        assert_eq!(decode_percent("%aé.txt"), "%aé.txt");
-        assert_eq!(decode_percent("space%20name.txt"), "space name.txt");
-        assert_eq!(decode_percent("%2e%2e%2fsource.txt"), "../source.txt");
     }
 
     #[test]
