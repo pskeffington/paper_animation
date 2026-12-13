@@ -139,6 +139,7 @@ Next: C02/E01 regression and safe-local-testing follow-through in Rust. Independ
 
 - Baseline code/lock revision: `f8b4dceac1dcc7c75463974d5a0f1174fb7999d562b2d717b3059031aa7f39a9`. Generated [THIRD_PARTY_INVENTORY.md](THIRD_PARTY_INVENTORY.md) from `CARGO_HOME=/private/tmp/paper-animation-cargo-home cargo metadata --locked --format-version 1`; `jq` confirms 73 package records (workspace plus 72 registry packages) and zero missing license expressions; the committed table contains all 72 registry package/version/license-expression rows.
 - Inventory also identifies the project-authored synthetic demo/PDF, no bundled models, structures, figures or font files, host-installed system font use, and separately installed FFmpeg, Poppler and eSpeak NG tools. Existing host observations identify GPL terms, but installed binary component/notice/source, codec/patent and font terms remain unreviewed.
+- Hosted verification for the inventory commit: Actions [run 49065609329](https://github.com/pskeffington/paper_animation/actions/runs/49065609329) passed formatting, tests, Clippy and pinned audit on Ubuntu 24.04/Rust 1.88.0.
 - `git diff --check` passed. This is a metadata/provenance snapshot, not an SBOM, license-text audit or legal decision; independent review remains **PENDING**. No runtime code or dependency changed. E01 remains IN PROGRESS and deployment remains gated.
 
 ## E01 encrypted PDF fail-closed regression — 2026-12-12 ET
