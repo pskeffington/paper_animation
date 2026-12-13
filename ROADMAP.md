@@ -81,6 +81,10 @@ A temporary macOS trial replaced `ab_glyph`/`ttf-parser` with Skrifa 0.50.0 and 
 
 `cargo metadata --locked` enumerated 73 resolved package records with no missing license expressions. The inventory records permissive SPDX variants plus Zlib-only `zlib-rs` and a target-specific LGPL alternative for `r-efi`; this metadata check does not substitute for reviewing license texts, notices or compatibility. `cargo audit` on the current lock reports zero vulnerabilities and one unmaintained `ttf-parser` warning. GitHub Actions run `49061969374` passed format, all six tests including preview render/decode, and Clippy on Ubuntu 24.04 / Rust 1.88.0. E01 remains IN PROGRESS pending independent review. See [dependency decision](docs/DEPENDENCY_DECISION.md) and [execution log](docs/EXECUTION_LOG.md).
 
+### E01 local subprocess output bounds — implemented on macOS
+
+Local subprocess stdout and stderr capture now stops at 32 MiB per stream and terminates an over-limit child. Job admission is capped at two active jobs and 100 retained UUID job folders, including folders from earlier server runs. Regressions exercise real subprocess overflow, active admission and retained-folder limits; all eight Rust tests, formatting, Clippy with warnings denied, and the current advisory scan pass. These controls reduce local resource exhaustion paths for PDF extraction and media tools; performance measurement and independent security review remain open. See [test plan](docs/TEST_PLAN.md) and [execution log](docs/EXECUTION_LOG.md).
+
 ### E02 — Document ingestion and evidence
 
 Owner: ingestion lead. Entry: E01 accepted. Implement PDF first. E02.1 normalize text, page locators, figures and captions; E02.2 preserve tables, numeric units, source IDs and warnings; E02.3 validate malformed/scanned PDFs, missing assets and path traversal; E02.4 emit document bundle and claim ledger from supplied content. Do not invent values for inaccessible tables. OCR, DOCX and LaTeX adapters follow the normalized contract.

@@ -34,7 +34,7 @@ External local tools required by the current path:
 
 Host license evidence: `ffmpeg -L` identifies the installed FFmpeg 9.0.2 as GPL-3.0-or-later, and `ffmpeg -buildconf` reports `--enable-gpl --enable-libx264`. Poppler 26.09.0's installed tree contains GPL v2 and v3 license texts. This is a host-tool observation, not a complete binary/component or codec patent review. These engines remain separately installed and are not distributed by the repository. A future Kubernetes image would package these tools or require a separate runtime service; image contents, required notices/source materials, eSpeak data and codec terms need explicit packaging/license review before image publication or deployment.
 
-No external model, cloud API, GPU, Blender or distributed service is used for this baseline. Optional 3D is deferred. The app binds to loopback and must not be exposed as a network service in its current state.
+No external model, cloud API, GPU, Blender or distributed service is used for this baseline. Optional 3D is deferred. The current local resource controls cap active jobs at 2, retained UUID job folders at 100 and each child-process stdout/stderr stream at 32 MiB; these defaults have regression coverage but have not been performance-benchmarked. The app binds to loopback and must not be exposed as a network service in its current state.
 
 ## Upstream candidates inspected
 

@@ -7,7 +7,7 @@ use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
 use std::time::{Duration, Instant};
 use time::{OffsetDateTime, macros::format_description};
@@ -25,6 +25,9 @@ const STAGES: [&str; 8] = [
     "QA",
 ];
 const LIMIT: usize = 10 * 1024 * 1024;
+const MAX_PROCESS_OUTPUT: usize = 32 * 1024 * 1024;
+const MAX_ACTIVE_JOBS: usize = 2;
+const MAX_STORED_JOBS: usize = 100;
 const WIDTH: u32 = 1280;
 const HEIGHT: u32 = 720;
 const FPS: u32 = 24;
@@ -71,6 +74,45 @@ fn sha256(bytes: &[u8]) -> String {
 
 fn job_dir(state: &AppState, id: &str) -> PathBuf {
     state.root.join(id)
+}
+
+fn stored_job_count(root: &Path) -> Result<usize, String> {
+    let entries = match fs::read_dir(root) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(0),
+        Err(error) => return Err(format!("Could not inspect local job storage: {error}")),
+    };
+    let mut count = 0;
+    for entry in entries {
+        let entry =
+            entry.map_err(|error| format!("Could not inspect local job storage: {error}"))?;
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        if name.len() == 32
+            && name.bytes().all(|byte| byte.is_ascii_hexdigit())
+            && entry
+                .file_type()
+                .map_err(|error| format!("Could not inspect local job storage: {error}"))?
+                .is_dir()
+        {
+            count += 1;
+        }
+    }
+    Ok(count)
+}
+
+fn ensure_job_capacity(active_jobs: usize, stored_jobs: usize) -> Result<(), String> {
+    if stored_jobs >= MAX_STORED_JOBS {
+        return Err(format!(
+            "Local job storage limit reached ({MAX_STORED_JOBS} jobs). Remove old job folders before uploading more."
+        ));
+    }
+    if active_jobs >= MAX_ACTIVE_JOBS {
+        return Err(format!(
+            "Local processing limit reached ({MAX_ACTIVE_JOBS} concurrent jobs). Wait for an active job to finish."
+        ));
+    }
+    Ok(())
 }
 
 fn save_json(path: &Path, value: &impl Serialize) -> Result<(), String> {
@@ -125,6 +167,35 @@ fn fail(state: &AppState, id: &str, stage: &str, error: &str) {
     );
 }
 
+fn read_limited(reader: impl Read, limit: usize) -> Result<Vec<u8>, String> {
+    let mut bytes = Vec::new();
+    reader
+        .take(limit.saturating_add(1) as u64)
+        .read_to_end(&mut bytes)
+        .map_err(|error| format!("Could not read subprocess output: {error}"))?;
+    if bytes.len() > limit {
+        return Err(format!(
+            "Subprocess output exceeded the {limit}-byte limit."
+        ));
+    }
+    Ok(bytes)
+}
+
+fn store_process_output(
+    stream: &str,
+    result: Result<Vec<u8>, String>,
+    stdout: &mut Option<Vec<u8>>,
+    stderr: &mut Option<Vec<u8>>,
+) -> Result<(), String> {
+    let bytes = result?;
+    match stream {
+        "stdout" => *stdout = Some(bytes),
+        "stderr" => *stderr = Some(bytes),
+        _ => return Err("Unknown subprocess output stream.".into()),
+    }
+    Ok(())
+}
+
 fn run(args: &[String], directory: &Path, timeout: Duration) -> Result<Vec<u8>, String> {
     if args.is_empty() {
         return Err("Empty subprocess command".into());
@@ -137,27 +208,34 @@ fn run(args: &[String], directory: &Path, timeout: Duration) -> Result<Vec<u8>, 
         .stderr(Stdio::piped())
         .spawn()
         .map_err(|e| format!("Could not start {}: {e}", args[0]))?;
-    let mut stdout = child.stdout.take().ok_or("Subprocess stdout unavailable")?;
-    let mut stderr = child.stderr.take().ok_or("Subprocess stderr unavailable")?;
-    let stdout_reader = thread::spawn(move || {
-        let mut bytes = Vec::new();
-        let result = stdout.read_to_end(&mut bytes);
-        (result, bytes)
+    let stdout = child.stdout.take().ok_or("Subprocess stdout unavailable")?;
+    let stderr = child.stderr.take().ok_or("Subprocess stderr unavailable")?;
+    let (output_tx, output_rx) = mpsc::channel();
+    let stdout_tx = output_tx.clone();
+    thread::spawn(move || {
+        let _ = stdout_tx.send(("stdout", read_limited(stdout, MAX_PROCESS_OUTPUT)));
     });
-    let stderr_reader = thread::spawn(move || {
-        let mut bytes = Vec::new();
-        let result = stderr.read_to_end(&mut bytes);
-        (result, bytes)
+    thread::spawn(move || {
+        let _ = output_tx.send(("stderr", read_limited(stderr, MAX_PROCESS_OUTPUT)));
     });
+    let mut stdout = None;
+    let mut stderr = None;
     let start = Instant::now();
     loop {
+        while let Ok((stream, result)) = output_rx.try_recv() {
+            if let Err(error) = store_process_output(stream, result, &mut stdout, &mut stderr) {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(format!("{}: {error}", args[0]));
+            }
+        }
         if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {
-            let (_, stdout) = stdout_reader
-                .join()
-                .map_err(|_| "Subprocess stdout reader failed")?;
-            let (_, stderr) = stderr_reader
-                .join()
-                .map_err(|_| "Subprocess stderr reader failed")?;
+            while stdout.is_none() || stderr.is_none() {
+                let (stream, result) = output_rx
+                    .recv()
+                    .map_err(|_| "Subprocess output reader stopped unexpectedly")?;
+                store_process_output(stream, result, &mut stdout, &mut stderr)?;
+            }
             if !status.success() {
                 return Err(format!(
                     "{} exited {}: {}",
@@ -166,7 +244,7 @@ fn run(args: &[String], directory: &Path, timeout: Duration) -> Result<Vec<u8>, 
                         .unwrap_or_default()
                         .to_string_lossy(),
                     status,
-                    String::from_utf8_lossy(&stderr)
+                    String::from_utf8_lossy(stderr.as_deref().unwrap_or_default())
                         .chars()
                         .rev()
                         .take(1000)
@@ -176,7 +254,7 @@ fn run(args: &[String], directory: &Path, timeout: Duration) -> Result<Vec<u8>, 
                         .collect::<String>()
                 ));
             }
-            return Ok(stdout);
+            return Ok(stdout.unwrap_or_default());
         }
         if start.elapsed() > timeout {
             let _ = child.kill();
@@ -219,6 +297,13 @@ fn create_job(state: &AppState, name: &str, data: &[u8]) -> Result<String, Strin
     if extension == "pdf" && !data.starts_with(b"%PDF-") {
         return Err("Invalid PDF header.".into());
     }
+    fs::create_dir_all(&state.root).map_err(|e| e.to_string())?;
+    let mut jobs = state.jobs.lock().unwrap();
+    let active_jobs = jobs
+        .values()
+        .filter(|job| job.status == "processing")
+        .count();
+    ensure_job_capacity(active_jobs, stored_job_count(&state.root)?)?;
     let id = Uuid::new_v4().simple().to_string();
     let directory = job_dir(state, &id);
     fs::create_dir_all(&directory).map_err(|e| e.to_string())?;
@@ -243,7 +328,8 @@ fn create_job(state: &AppState, name: &str, data: &[u8]) -> Result<String, Strin
         events: Vec::new(),
         scenes: Vec::new(),
     };
-    state.jobs.lock().unwrap().insert(id.clone(), job);
+    jobs.insert(id.clone(), job);
+    drop(jobs);
     event(
         state,
         &id,
@@ -1309,6 +1395,81 @@ mod tests {
         let time = local_clock();
         assert_eq!(time.len(), 8);
         assert_eq!(time.matches(':').count(), 2);
+    }
+
+    #[test]
+    fn subprocess_output_is_bounded() {
+        assert_eq!(
+            read_limited(std::io::Cursor::new(b"1234"), 4).unwrap(),
+            b"1234"
+        );
+        assert!(
+            read_limited(std::io::Cursor::new(b"12345"), 4)
+                .unwrap_err()
+                .contains("4-byte limit")
+        );
+        let args = ["dd", "if=/dev/zero", "bs=33554433", "count=1"].map(str::to_owned);
+        let error = run(&args, Path::new("."), Duration::from_secs(10)).unwrap_err();
+        assert!(error.contains("33554432-byte limit"), "{error}");
+    }
+
+    #[test]
+    fn local_job_capacity_is_bounded() {
+        assert!(ensure_job_capacity(1, MAX_STORED_JOBS - 1).is_ok());
+        assert!(
+            ensure_job_capacity(MAX_ACTIVE_JOBS, 0)
+                .unwrap_err()
+                .contains("concurrent jobs")
+        );
+        assert!(
+            ensure_job_capacity(0, MAX_STORED_JOBS)
+                .unwrap_err()
+                .contains("storage limit")
+        );
+
+        let active_root = temp_root("active-capacity");
+        let active_state = state(active_root.clone());
+        for index in 0..MAX_ACTIVE_JOBS {
+            let id = format!("{index:032x}");
+            active_state.jobs.lock().unwrap().insert(
+                id.clone(),
+                Job {
+                    id,
+                    name: "active.txt".into(),
+                    source: "source.txt".into(),
+                    status: "processing".into(),
+                    stages: HashMap::new(),
+                    events: Vec::new(),
+                    scenes: Vec::new(),
+                },
+            );
+        }
+        assert!(
+            create_job(&active_state, "new.txt", b"valid text")
+                .unwrap_err()
+                .contains("concurrent jobs")
+        );
+        assert!(fs::read_dir(&active_root).unwrap().next().is_none());
+        let _ = fs::remove_dir_all(active_root);
+
+        let stored_root = temp_root("stored-capacity");
+        for index in 0..MAX_STORED_JOBS {
+            fs::create_dir(stored_root.join(format!("{index:032x}"))).unwrap();
+        }
+        let stored_state = state(stored_root.clone());
+        assert!(
+            create_job(&stored_state, "new.txt", b"valid text")
+                .unwrap_err()
+                .contains("storage limit")
+        );
+        assert_eq!(stored_job_count(&stored_root).unwrap(), MAX_STORED_JOBS);
+        let _ = fs::remove_dir_all(&stored_root);
+
+        let root = temp_root("job-capacity");
+        fs::create_dir(root.join("0123456789abcdef0123456789abcdef")).unwrap();
+        fs::create_dir(root.join("not-a-job")).unwrap();
+        assert_eq!(stored_job_count(&root).unwrap(), 1);
+        let _ = fs::remove_dir_all(root);
     }
 
     #[test]
