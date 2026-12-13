@@ -71,7 +71,7 @@ Five Rust tests pass with no skips: invalid/oversize uploads, unusable excerpts,
 
 ### E01 Linux qualification workflow — awaiting first run
 
-A read-only Ubuntu 24.04 GitHub Actions workflow is configured on the active branch using Rust 1.88.0 and a SHA-pinned checkout action. It installs the media/font tools, records their actual versions and encoder availability, then runs formatting, the full test/media suite and Clippy. The YAML parsed locally; Linux qualification remains UNTESTED until the hosted run completes successfully.
+A read-only Ubuntu 24.04 GitHub Actions workflow is configured on the active branch using Rust 1.88.0. It initializes Git with the repository's SHA-256 object format, fetches the triggering commit, installs media/font tools, records their actual versions and encoder availability, then runs formatting, the full test/media suite and Clippy. The first two hosted attempts exposed checkout assumptions about SHA-1; Linux qualification remains UNTESTED until the corrected hosted run completes successfully.
 
 ### E02 — Document ingestion and evidence
 
