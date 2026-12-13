@@ -1,0 +1,67 @@
+# E01 dependency decision
+
+## State
+
+E01 is **IN PROGRESS**. C01's historical baseline reproduction and the Rust local render path both ran on macOS, but the independent dependency/security review, Linux qualification and complete upstream asset/model terms are still pending. This is an engineering record, not release acceptance.
+
+## Implementation direction
+
+Per the operator's 2026-12-12 instruction, the active application is Rust-only. The Python prototype at commit `5041b49e0d1bb412fade875042031a3a761c7eb51cf35655aead62e4c588dd09` was reproduced before its source, test and dependency manifest were removed. The local browser workflow, explicit source approval, deterministic worker labels, narrated 720p preview, captions and exports are implemented in Rust. No Python fallback is retained.
+
+## Selected local 2D baseline
+
+The current project implementation uses a small Rust application with pinned direct crates in `Cargo.toml` and exact resolution in `Cargo.lock`; no upstream animation application code or model weights are copied.
+
+| Dependency | Pin | Purpose | Declared license |
+|---|---:|---|---|
+| `tiny_http` | 0.12.0 | Loopback HTTP server | MIT OR Apache-2.0 |
+| `serde` | 1.0.228 | Persisted records | MIT OR Apache-2.0 |
+| `serde_json` | 1.0.149 | JSON contracts and state | MIT OR Apache-2.0 |
+| `sha2` | 0.10.9 | Input and media hashes | MIT OR Apache-2.0 |
+| `uuid` | 1.19.0 | Job and request tokens | Apache-2.0 OR MIT |
+| `chrono` | 0.4.41 | Event timestamps | MIT OR Apache-2.0 |
+| `image` | 0.25.10 | PNG scene output | MIT OR Apache-2.0 |
+| `ab_glyph` | 0.2.33 | System-font glyph rasterization | Apache-2.0 |
+
+Transitive package license declarations were enumerated with `cargo metadata --locked`; the complete set is present in the lockfile but has not received independent legal review. The crate metadata includes platform-only packages with alternative permissive terms. Review SPDX expressions and include required notices before distribution.
+
+External local tools required by the current path:
+
+- FFmpeg and ffprobe with `libx264` and AAC encoders for composition and decode checks.
+- Poppler `pdftotext` for PDF input; TXT/Markdown are read as UTF-8.
+- eSpeak NG or eSpeak for local narration. eSpeak NG is GPL-3.0; it is invoked as a separate installed executable and is not bundled or linked by this repository.
+- A system font selected from macOS Arial/SF or Linux DejaVu/Liberation paths. Font files are not copied into the repository.
+
+No external model, cloud API, GPU, Blender or distributed service is used for this baseline. Optional 3D is deferred. The app binds to loopback and must not be exposed as a network service in its current state.
+
+## Upstream candidates inspected
+
+`git ls-remote` was run on 2026-12-12 ET. These are exact observed HEAD revisions, not long-term dependency pins:
+
+| Repository | Observed HEAD | Root license evidence | Decision |
+|---|---|---|---|
+| [alinadevkota/Paper2Video](https://github.com/alinadevkota/Paper2Video) | `caa1bd1d7c01d4768f1b097e997c82a79dfdab87` | CC0-1.0 license text fetched | Not adopted; no code/assets copied |
+| [DjoFE2021/paper-motion-video](https://github.com/DjoFE2021/paper-motion-video) | `34845a2bf4d1697bddb67714d6ab23a6daf5f47b` | MIT license text fetched | Not adopted; no code/assets copied |
+| [AmadeusBio-ai/Molecular_Animation](https://github.com/AmadeusBio-ai/Molecular_Animation) | `14bf9e49026446aa850ca190d4bf5c69a3f2b43a` | Apache-2.0 license text fetched | Optional 3D candidate only; not adopted |
+
+These checks confirm repository-level license files and current refs only. Candidate dependency graphs, model/asset provenance, and all content terms were not audited. No upstream candidate is required for the selected 2D path.
+
+## Reproduction evidence
+
+- Source checkout revision: `37f14d3a1cc135d46daedd47a6353f410c1b7f4a4fe62b6a86b8b649a1abdb6e`, clean before Rust edits. The mounted project directory rejected `.git` creation; checkout and build were performed in `/private/tmp/paper_animation-c01`.
+- Host: macOS 27.2.1, arm64; Rust/Cargo 1.99.1; FFmpeg/ffprobe 9.0.2; Poppler 26.09.0; eSpeak NG 1.53.0 locally built at source revision `5790a03d44774e3dcc7f6c4bff81ed2e663cece4` under `/private/tmp`.
+- Historical Python baseline: `python3 -m venv .venv`; `.venv/bin/python -m pip install -r requirements.txt`; `.venv/bin/python -m pip check`; `.venv/bin/python -m compileall -q app.py tests`; `.venv/bin/python -m unittest discover -s tests -v`. Initial run was 2 passed/1 skipped without eSpeak. With locally built eSpeak NG on PATH, 3 passed/0 failed/0 skipped. Actual Python demo preview: H.264/AAC 1280x720, 23.149615 seconds, SHA-256 `4de307f3af682684b71c1dc49cd283a3e83219dcdd6040bacc797c6cde0c3352`.
+- Rust implementation: `cargo fmt --check`; `PATH="/private/tmp/espeak-ng-install/bin:$PATH" CARGO_HOME=/private/tmp/paper-animation-cargo-home cargo test --locked -- --nocapture`: 3 passed/0 failed/0 ignored; `CARGO_HOME=/private/tmp/paper-animation-cargo-home cargo clippy --locked --all-targets -- -D warnings`: exit 0. A run initially found the host FFmpeg lacks the `drawtext` filter; scene typography was moved into the Rust PNG renderer and the complete three-test media run then passed.
+- Browser console: actual synthetic `demo.txt` upload -> source review -> approval -> all 8/8 stages -> video, captions, storyboard, claims and QA links. Browser metadata showed a 23.149615-second media element, readyState 4; clicking play advanced currentTime to 5.986842 seconds. The Rust-rendered frame was visually inspected and matched the established card layout. No full listening or scientific review was performed.
+- Recompiled server on custom port: `cargo run --locked -- --port 8766`; `curl` to `127.0.0.1:8766` with the matching Host returned 200, and the same request with stale `Host: 127.0.0.1:8765` returned 403.
+- Rust preview output outside Git: `/private/tmp/paper_animation-rust-jobs/3decdc6629a14a508469b4e64e61cff0/video.mp4`; SHA-256 `ab06811377509ab76a20b519c96af214a2b0815edacfd424b15e935d6740772a`. `ffprobe` reported H.264 1280x720 and AAC 44.1 kHz mono; application full-decode check passed.
+
+## Open gates and next action
+
+- Independent dependency/license/security review: **PENDING**.
+- Linux install/render and cross-platform font availability: **UNTESTED**.
+- PDF extraction truth fixture and malformed/hostile input review: **PENDING**.
+- Full audio listening, pronunciation and caption QA: **PENDING**.
+- Kubernetes: operator selected the future Rust app as a workload. The target cluster/context has not been specified, and the current app is loopback-only. Do not deploy or open network access before E09/E10 security and deployment gates plus explicit cluster selection.
+
+Next: finish C01 documentation, then C02 regression and security hardening in Rust; complete independent E01 review before promoting E01 or starting E02.

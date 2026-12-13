@@ -12,13 +12,13 @@ A working early local dashboard now demonstrates observable deterministic proces
 
 ## Codex implementation contracts
 
-[CODEX.md](CODEX.md) defines C01-C13 implementation subpasses mapped to the existing E01-E10 gates. [Requirements](docs/REQUIREMENTS.md), [I/O contract](docs/IO_CONTRACT.md), [agent runtime](docs/AGENT_RUNTIME.md) and [test plan](docs/TEST_PLAN.md) specify observable agent operation and release acceptance. The E01 baseline remains READY. No gate is promoted by specification changes. Real authorized model-backed planning, event replay and operator task controls are E03/E06 work; deterministic fallback remains required.
+[CODEX.md](CODEX.md) defines C01-C13 implementation subpasses mapped to the existing E01-E10 gates. [Requirements](docs/REQUIREMENTS.md), [I/O contract](docs/IO_CONTRACT.md), [agent runtime](docs/AGENT_RUNTIME.md) and [test plan](docs/TEST_PLAN.md) specify observable agent operation and release acceptance. C01 reproduced the historical Python baseline and Rust replacement render path on macOS; E01 remains IN PROGRESS pending dependency/security review and cross-platform qualification. No acceptance gate is promoted by specification changes. Real authorized model-backed planning, event replay and operator task controls are E03/E06 work; deterministic fallback remains required. The active application is Rust-only per the operator's instruction; Python source and manifests were removed after C01 evidence was recorded.
 
 ## Milestones
 
 | Milestone | Outcome checkpoint | Passes | Accountable role | Acceptance evidence | Status |
 |---|---|---|---|---|---|
-| M01 | Reproducible development baseline | E01 | Engineering lead | Pinned candidates, license/security decisions and smoke-test evidence | READY |
+| M01 | Reproducible development baseline | E01 | Engineering lead | Pinned candidates, license/security decisions and smoke-test evidence | IN PROGRESS |
 | M02 | Manuscript becomes a validated scene plan | E02-E03 | Ingestion and scene lead | Fixture extraction report, validated claims and storyboard, negative tests | NOT STARTED |
 | M03 | Working local 2D video application | E04-E06 | Integration lead | Actual narrated 1080p video package, source audit, CLI integration tests and review | NOT STARTED |
 | M04 | Biological animation and desktop workflow | E07-E08 | Rendering/desktop lead | Actual structure-based clips, editable timeline, Mac and Linux user-flow evidence | NOT STARTED |
@@ -31,7 +31,7 @@ Milestones are accepted only after their constituent gates pass. Roles are funct
 
 | Pass | Purpose | Prerequisites | Deliverable / gate | Status |
 |---|---|---|---|---|
-| E01 | Evaluate upstream dependencies | None | docs/DEPENDENCY_DECISION.md; pinned revisions, licenses, isolated smoke tests, baseline choice | READY |
+| E01 | Evaluate upstream dependencies | None | docs/DEPENDENCY_DECISION.md; pinned revisions, licenses, isolated smoke tests, baseline choice | IN PROGRESS |
 | E02 | Ingest manuscript and evidence | E01 | src/paper_animation/ingest, evidence, fixture and extraction report; verify source locators and hashes | NOT STARTED |
 | E03 | Construct scene contract | E02 | schemas, planner, validator, deterministic storyboard fixture; reject invalid inputs | NOT STARTED |
 | E04 | Render 2D animated scenes | E03 | render2d adapter; biological diagram, source-derived chart and paper figure scene | NOT STARTED |
@@ -46,16 +46,20 @@ Milestones are accepted only after their constituent gates pass. Roles are funct
 
 Each pass owns one verifiable outcome. On failure, retain logs, do not promote the gate, and revert or quarantine only the failed change. Re-run its acceptance tests before promotion. Record actual commands, versions, host, commit, artifacts and reviewer in [execution log](docs/EXECUTION_LOG.md).
 
-### E01 — Dependency evaluation (active; READY)
+### E01 — Dependency evaluation (active; IN PROGRESS)
 
 Owner: engineering lead. Independent reviewers: dependency/security and QA.
 
-- E01.1 Inspect exact upstream commits, entry points, dependencies, license files and model/media terms. Compare Devkota Paper2Video and paper-motion-video first; assess AmadeusBio separately for 3D. Check alternative minimal native Matplotlib/FFmpeg path.
+- E01.1 Inspect exact upstream commits, entry points, dependencies, license files and model/media terms. Compare Devkota Paper2Video and paper-motion-video first; assess AmadeusBio separately for 3D. Check the minimal native Rust/FFmpeg path.
 - E01.2 Create isolated reproducible environments on available macOS and Linux targets; inspect dependencies and commands before execution. Use a project-authored, non-sensitive, redistributable fixture; verify FFmpeg encoders and local/offline behavior.
 - E01.3 Execute smoke tests for storyboard/2D rendering and audio/composition; log runtime, CPU/GPU, memory and outputs. Assess feasibility of Blender without making it an MVP blocker.
 - E01.4 Write docs/DEPENDENCY_DECISION.md with exact revision pins, license obligations, selected baseline, fallback and unresolved targets.
 
 Gate: at least one actual working 2D path with inspected output, documented optional 3D decision, and no unresolved release-blocking license/security issue for selected baseline. Mark unavailable platforms untested. Do not vendor upstream code or weights before review.
+
+### C01 baseline record — completed on macOS; E01 continues
+
+C01 reproduced the historical Python baseline from revision `37f14d3a1cc135d46daedd47a6353f410c1b7f4a4fe62b6a86b8b649a1abdb6e` with all three existing tests passing after eSpeak NG was built under `/private/tmp`. A Rust-only app and replacement tests now preserve the local upload/review/approval/render/preview/export workflow; its three tests passed and its browser playback advanced successfully. Details, exact commands, versions, artifact hashes and open gates are in [docs/DEPENDENCY_DECISION.md](docs/DEPENDENCY_DECISION.md) and [docs/EXECUTION_LOG.md](docs/EXECUTION_LOG.md). C01 does not accept E01. Next pass is C02: persist Rust regression evidence and harden safe local testing; independent license/security review and Linux remain pending.
 
 ### E02 — Document ingestion and evidence
 
@@ -110,6 +114,8 @@ Gate: all release-critical acceptance checks pass; no unresolved high-impact sec
 Owner: platform lead. Entry: E09 accepted and a measured workload justifies scale. E10.1 job manifest and content-addressed artifact contract; E10.2 isolated render workers and queue; E10.3 retry/idempotency/cancel and failed-node recovery; E10.4 benchmark against local execution. Evaluate Kubernetes only after actual workload measurements.
 
 Gate: same approved job completes across worker configurations, results are validated and partial jobs safely recover; no private manuscript or credential leakage. Evidence: multi-host execution logs and throughput/resource measurements.
+
+Operator target: deploy the future Rust application as a workload on Kubernetes. The cluster/context is not yet identified. The current service binds only to loopback and is not safe to expose as a cluster service; do not deploy or widen its network binding before the E09/E10 security and deployment gates and explicit cluster selection.
 
 ## Critical path and constraints
 

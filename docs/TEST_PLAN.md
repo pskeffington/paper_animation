@@ -21,7 +21,7 @@ Create small project-authored or explicitly redistributable fixtures under tests
 
 ## 3. Traceable test cases
 
-Existing acceptance IDs remain valid. New checks extend coverage without changing prior gates. Implement under tests/ with stable names and map each run to the IDs below.
+Existing acceptance IDs remain valid. New checks extend coverage without changing prior gates. Implement in Rust unit or integration test modules (`#[cfg(test)]` and `tests/`) with stable names and map each run to the IDs below.
 
 | Test ID | Requirement / gate | Expected observable result |
 |---|---|---|
@@ -62,13 +62,13 @@ For each state-changing API/CLI operation test wrong job ID, invalid/stale revis
 
 ## 5. CI and release gates
 
-Implement CI in .github/workflows/ after E01 dependency baseline. Test Python version(s) and Linux/macOS supported in dependency decision; actual install jobs must run required media dependencies. Separate fast unit/contract tests, media integration, browser tests and optional Blender/real local model qualification. Credential-dependent or unavailable hardware tests can be explicitly UNTESTED in CI, but the corresponding acceptance gate cannot be accepted without actual authorized execution. No real manuscript contents in public CI or logs. Pin action revisions and package locks, restrict workflow permissions, scan dependency vulnerabilities/secrets and preserve evidence. Use timeouts and bounded artifact retention. A successful CI run alone does not establish scientific or human playback acceptance.
+Implement CI in .github/workflows/ after E01 dependency baseline. Test Rust toolchains and Linux/macOS supported in dependency decision; actual install jobs must run required media dependencies. Separate fast unit/contract tests, media integration, browser tests and optional Blender/real local model qualification. Credential-dependent or unavailable hardware tests can be explicitly UNTESTED in CI, but the corresponding acceptance gate cannot be accepted without actual authorized execution. No real manuscript contents in public CI or logs. Pin action revisions and package locks, restrict workflow permissions, scan dependency vulnerabilities/secrets and preserve evidence. Use timeouts and bounded artifact retention. A successful CI run alone does not establish scientific or human playback acceptance.
 
 Existing reproducible entry point:
 ```sh
-python -m pip check
-python -m compileall -q app.py tests
-python -m unittest discover -s tests -v
+cargo fmt --check
+cargo test --locked
+cargo clippy --locked --all-targets -- -D warnings
 ```
 Extend test commands only after implementing and documenting them. Use actual browser tooling where available; a blocked browser is UNTESTED, not PASS. Media probe/decode must be run against actual generated artifacts. Verify all new links/contracts in documentation revisions. Do not add a CI badge for unrun workflows.
 

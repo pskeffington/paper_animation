@@ -1,0 +1,1345 @@
+use ab_glyph::{Font, FontArc, PxScale, ScaleFont, point};
+use chrono::Local;
+use image::{Rgb, RgbImage};
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use std::collections::HashMap;
+use std::fs;
+use std::io::Read;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::sync::{Arc, Mutex};
+use std::thread;
+use std::time::{Duration, Instant};
+use tiny_http::{Header, Method, Request, Response, Server, StatusCode};
+use uuid::Uuid;
+
+const STAGES: [&str; 8] = [
+    "Ingestion",
+    "Evidence",
+    "Storyboard",
+    "Review",
+    "Narration",
+    "Rendering",
+    "Composition",
+    "QA",
+];
+const LIMIT: usize = 10 * 1024 * 1024;
+const WIDTH: u32 = 1280;
+const HEIGHT: u32 = 720;
+const FPS: u32 = 24;
+const PAGE: &str = include_str!("../web/index.html");
+
+#[derive(Clone, Serialize, Deserialize)]
+struct Event {
+    time: String,
+    stage: String,
+    state: String,
+    message: String,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+struct Scene {
+    id: String,
+    claim_id: String,
+    text: String,
+    page: usize,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+struct Job {
+    id: String,
+    name: String,
+    source: String,
+    status: String,
+    stages: HashMap<String, String>,
+    events: Vec<Event>,
+    scenes: Vec<Scene>,
+}
+
+#[derive(Clone)]
+struct AppState {
+    root: PathBuf,
+    token: String,
+    port: u16,
+    jobs: Arc<Mutex<HashMap<String, Job>>>,
+}
+
+fn sha256(bytes: &[u8]) -> String {
+    format!("{:x}", Sha256::digest(bytes))
+}
+
+fn job_dir(state: &AppState, id: &str) -> PathBuf {
+    state.root.join(id)
+}
+
+fn save_json(path: &Path, value: &impl Serialize) -> Result<(), String> {
+    let tmp = path.with_extension("json.tmp");
+    let bytes = serde_json::to_vec_pretty(value).map_err(|e| e.to_string())?;
+    fs::write(&tmp, bytes).map_err(|e| e.to_string())?;
+    fs::rename(tmp, path).map_err(|e| e.to_string())
+}
+
+fn save_job(state: &AppState, job: &Job) -> Result<(), String> {
+    save_json(&job_dir(state, &job.id).join("state.json"), job)
+}
+
+fn event(state: &AppState, id: &str, stage: Option<&str>, status: &str, message: &str) {
+    let mut jobs = state.jobs.lock().unwrap();
+    if let Some(job) = jobs.get_mut(id) {
+        if let Some(stage) = stage {
+            job.stages.insert(stage.to_owned(), status.to_owned());
+        }
+        job.events.push(Event {
+            time: Local::now().format("%H:%M:%S").to_string(),
+            stage: stage.unwrap_or("System").to_owned(),
+            state: status.to_owned(),
+            message: message.to_owned(),
+        });
+        let _ = save_job(state, job);
+    }
+}
+
+fn set_job_status(state: &AppState, id: &str, status: &str) {
+    if let Some(job) = state.jobs.lock().unwrap().get_mut(id) {
+        job.status = status.to_owned();
+        let _ = save_job(state, job);
+    }
+}
+
+fn fail(state: &AppState, id: &str, stage: &str, error: &str) {
+    set_job_status(state, id, "failed");
+    event(
+        state,
+        id,
+        Some(stage),
+        "failed",
+        &error.chars().take(1200).collect::<String>(),
+    );
+}
+
+fn run(args: &[String], directory: &Path, timeout: Duration) -> Result<Vec<u8>, String> {
+    if args.is_empty() {
+        return Err("Empty subprocess command".into());
+    }
+    let mut child = Command::new(&args[0])
+        .args(&args[1..])
+        .current_dir(directory)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("Could not start {}: {e}", args[0]))?;
+    let mut stdout = child.stdout.take().ok_or("Subprocess stdout unavailable")?;
+    let mut stderr = child.stderr.take().ok_or("Subprocess stderr unavailable")?;
+    let stdout_reader = thread::spawn(move || {
+        let mut bytes = Vec::new();
+        let result = stdout.read_to_end(&mut bytes);
+        (result, bytes)
+    });
+    let stderr_reader = thread::spawn(move || {
+        let mut bytes = Vec::new();
+        let result = stderr.read_to_end(&mut bytes);
+        (result, bytes)
+    });
+    let start = Instant::now();
+    loop {
+        if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {
+            let (_, stdout) = stdout_reader
+                .join()
+                .map_err(|_| "Subprocess stdout reader failed")?;
+            let (_, stderr) = stderr_reader
+                .join()
+                .map_err(|_| "Subprocess stderr reader failed")?;
+            if !status.success() {
+                return Err(format!(
+                    "{} exited {}: {}",
+                    Path::new(&args[0])
+                        .file_name()
+                        .unwrap_or_default()
+                        .to_string_lossy(),
+                    status,
+                    String::from_utf8_lossy(&stderr)
+                        .chars()
+                        .rev()
+                        .take(1000)
+                        .collect::<String>()
+                        .chars()
+                        .rev()
+                        .collect::<String>()
+                ));
+            }
+            return Ok(stdout);
+        }
+        if start.elapsed() > timeout {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(format!("{} timed out", args[0]));
+        }
+        thread::sleep(Duration::from_millis(25));
+    }
+}
+
+fn executable(names: &[&str]) -> Result<String, String> {
+    for name in names {
+        if Command::new(name)
+            .arg("--version")
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .is_ok()
+        {
+            return Ok((*name).to_owned());
+        }
+    }
+    Err(format!("Missing executable: {}", names.join(" or ")))
+}
+
+fn create_job(state: &AppState, name: &str, data: &[u8]) -> Result<String, String> {
+    let filename = Path::new(name)
+        .file_name()
+        .and_then(|x| x.to_str())
+        .unwrap_or("");
+    let extension = Path::new(filename)
+        .extension()
+        .and_then(|x| x.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    if !["pdf", "txt", "md"].contains(&extension.as_str()) || data.is_empty() || data.len() > LIMIT
+    {
+        return Err("Upload a PDF, TXT or Markdown file, at most 10 MiB.".into());
+    }
+    if extension == "pdf" && !data.starts_with(b"%PDF-") {
+        return Err("Invalid PDF header.".into());
+    }
+    let id = Uuid::new_v4().simple().to_string();
+    let directory = job_dir(state, &id);
+    fs::create_dir_all(&directory).map_err(|e| e.to_string())?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&directory, fs::Permissions::from_mode(0o700))
+            .map_err(|e| e.to_string())?;
+    }
+    let source = format!("source.{extension}");
+    fs::write(directory.join(&source), data).map_err(|e| e.to_string())?;
+    let mut stages = HashMap::new();
+    for stage in STAGES {
+        stages.insert(stage.to_owned(), "queued".into());
+    }
+    let job = Job {
+        id: id.clone(),
+        name: filename.chars().take(200).collect(),
+        source,
+        status: "processing".into(),
+        stages,
+        events: Vec::new(),
+        scenes: Vec::new(),
+    };
+    state.jobs.lock().unwrap().insert(id.clone(), job);
+    event(
+        state,
+        &id,
+        None,
+        "running",
+        "Job created; local deterministic workers dispatched.",
+    );
+    let worker_state = state.clone();
+    let worker_id = id.clone();
+    thread::spawn(move || prepare(&worker_state, &worker_id));
+    Ok(id)
+}
+
+fn prepare(state: &AppState, id: &str) {
+    let directory = job_dir(state, id);
+    let mut current = "Ingestion";
+    let result = (|| -> Result<(), String> {
+        event(
+            state,
+            id,
+            Some(current),
+            "running",
+            "Extracting source text; recording document hash.",
+        );
+        let job = state
+            .jobs
+            .lock()
+            .unwrap()
+            .get(id)
+            .cloned()
+            .ok_or("Missing job")?;
+        let source = directory.join(&job.source);
+        let bytes = fs::read(&source).map_err(|e| e.to_string())?;
+        let pages: Vec<String> = if source.extension().and_then(|x| x.to_str()) == Some("pdf") {
+            let pdftext = executable(&["pdftotext"])?;
+            String::from_utf8_lossy(&run(
+                &[pdftext, "-layout".into(), job.source.clone(), "-".into()],
+                &directory,
+                Duration::from_secs(30),
+            )?)
+            .split('\u{c}')
+            .map(str::to_owned)
+            .collect()
+        } else {
+            vec![String::from_utf8(bytes.clone()).map_err(|e| format!("Input is not UTF-8: {e}"))?]
+        };
+        let nonempty: Vec<_> = pages
+            .iter()
+            .enumerate()
+            .filter(|(_, p)| !p.trim().is_empty())
+            .collect();
+        if nonempty.is_empty() {
+            return Err("No extractable text. OCR is not implemented.".into());
+        }
+        #[derive(Serialize)]
+        struct Page<'a> {
+            number: usize,
+            text: &'a str,
+        }
+        #[derive(Serialize)]
+        struct Document<'a> {
+            sha256: String,
+            pages: Vec<Page<'a>>,
+        }
+        save_json(
+            &directory.join("document.json"),
+            &Document {
+                sha256: sha256(&bytes),
+                pages: nonempty
+                    .iter()
+                    .map(|(i, p)| Page {
+                        number: i + 1,
+                        text: p,
+                    })
+                    .collect(),
+            },
+        )?;
+        event(
+            state,
+            id,
+            Some(current),
+            "done",
+            &format!("Extracted {} text page(s).", nonempty.len()),
+        );
+
+        current = "Evidence";
+        event(
+            state,
+            id,
+            Some(current),
+            "running",
+            "Selecting source text excerpts with normalized whitespace, not generating claims.",
+        );
+        let mut claims = Vec::<(usize, String)>::new();
+        'pages: for (page_idx, page) in pages.iter().enumerate() {
+            for para in page.split("\n\n") {
+                let clean = para.split_whitespace().collect::<Vec<_>>().join(" ");
+                if clean.len() < 60 {
+                    continue;
+                }
+                for sentence in split_sentences(&clean) {
+                    if (60..=250).contains(&sentence.len()) {
+                        claims.push((page_idx + 1, sentence));
+                        if claims.len() >= 4 {
+                            break 'pages;
+                        }
+                    }
+                }
+                if claims.len() >= 4 {
+                    break 'pages;
+                }
+            }
+        }
+        if claims.is_empty() {
+            return Err("No usable complete excerpt found. Supply a text-based manuscript with 60-250 character sentences.".into());
+        }
+        #[derive(Serialize)]
+        struct Claim {
+            id: String,
+            text: String,
+            page: usize,
+        }
+        let records: Vec<Claim> = claims
+            .iter()
+            .enumerate()
+            .map(|(i, (page, text))| Claim {
+                id: format!("C{:02}", i + 1),
+                text: text.clone(),
+                page: *page,
+            })
+            .collect();
+        save_json(&directory.join("claims.json"), &records)?;
+        event(
+            state,
+            id,
+            Some(current),
+            "done",
+            &format!(
+                "Selected {} source-linked draft excerpt(s); human review required.",
+                records.len()
+            ),
+        );
+
+        current = "Storyboard";
+        event(
+            state,
+            id,
+            Some(current),
+            "running",
+            "Building source-linked animatic scene plan.",
+        );
+        let scenes: Vec<Scene> = records
+            .iter()
+            .enumerate()
+            .map(|(i, c)| Scene {
+                id: format!("S{:02}", i + 1),
+                claim_id: c.id.clone(),
+                text: c.text.clone(),
+                page: c.page,
+            })
+            .collect();
+        save_json(&directory.join("storyboard.json"), &scenes)?;
+        if let Some(job) = state.jobs.lock().unwrap().get_mut(id) {
+            job.scenes = scenes.clone();
+        }
+        event(
+            state,
+            id,
+            Some(current),
+            "done",
+            &format!("{} text scenes compiled.", scenes.len()),
+        );
+        set_job_status(state, id, "review");
+        event(
+            state,
+            id,
+            Some("Review"),
+            "waiting",
+            "Review excerpts and their source pages before approving preview rendering.",
+        );
+        Ok(())
+    })();
+    if let Err(error) = result {
+        fail(state, id, current, &error);
+    }
+}
+
+fn split_sentences(text: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut start = 0;
+    for (i, ch) in text.char_indices() {
+        if matches!(ch, '.' | '!' | '?')
+            && text
+                .get(i + ch.len_utf8()..)
+                .map(|s| s.starts_with(char::is_whitespace))
+                .unwrap_or(true)
+        {
+            let part = text[start..i + ch.len_utf8()].trim();
+            if !part.is_empty() {
+                out.push(part.to_owned());
+            }
+            start = i + ch.len_utf8();
+        }
+    }
+    let tail = text[start..].trim();
+    if !tail.is_empty() {
+        out.push(tail.to_owned());
+    }
+    out
+}
+
+fn approve(state: &AppState, id: &str) -> Result<(), String> {
+    {
+        let mut jobs = state.jobs.lock().unwrap();
+        let job = jobs.get_mut(id).ok_or("Job not found")?;
+        if job.status != "review" {
+            return Err("Only a job awaiting review can be approved.".into());
+        }
+        job.status = "processing".into();
+    }
+    event(
+        state,
+        id,
+        Some("Review"),
+        "done",
+        "Operator approved these excerpts for a draft animatic; not scientific release approval.",
+    );
+    let worker_state = state.clone();
+    let worker_id = id.to_owned();
+    thread::spawn(move || produce(&worker_state, &worker_id));
+    Ok(())
+}
+
+fn load_font() -> Result<FontArc, String> {
+    let candidates = [
+        "/System/Library/Fonts/Supplemental/Arial.ttf",
+        "/System/Library/Fonts/SFNS.ttf",
+        "/Library/Fonts/Arial.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+        "/usr/share/fonts/truetype/liberation2/LiberationSans-Regular.ttf",
+    ];
+    for candidate in candidates {
+        if let Ok(bytes) = fs::read(candidate)
+            && let Ok(font) = FontArc::try_from_vec(bytes)
+        {
+            return Ok(font);
+        }
+    }
+    Err("No supported system font found for scene rendering.".into())
+}
+
+fn text_width(font: &FontArc, text: &str, size: f32) -> f32 {
+    let scaled = font.as_scaled(PxScale::from(size));
+    text.chars()
+        .map(|ch| scaled.h_advance(scaled.glyph_id(ch)))
+        .sum()
+}
+
+fn wrap_to_width(font: &FontArc, text: &str, size: f32, max_width: f32) -> Vec<String> {
+    let mut lines = Vec::new();
+    let mut line = String::new();
+    for word in text.split_whitespace() {
+        let candidate = if line.is_empty() {
+            word.to_owned()
+        } else {
+            format!("{line} {word}")
+        };
+        if !line.is_empty() && text_width(font, &candidate, size) > max_width {
+            lines.push(line);
+            line = word.to_owned();
+        } else {
+            line = candidate;
+        }
+    }
+    if !line.is_empty() {
+        lines.push(line);
+    }
+    lines
+}
+
+fn paint_text(
+    image: &mut RgbImage,
+    font: &FontArc,
+    text: &str,
+    x: i32,
+    y: i32,
+    size: f32,
+    color: [u8; 3],
+) {
+    let scale = PxScale::from(size);
+    let scaled = font.as_scaled(scale);
+    let line_height = (scaled.height() + 13.0).round() as i32;
+    let mut pen_y = y as f32 + scaled.ascent();
+    for line in text.lines() {
+        let mut pen_x = x as f32;
+        for ch in line.chars() {
+            let glyph = scaled
+                .glyph_id(ch)
+                .with_scale_and_position(scale, point(pen_x, pen_y));
+            pen_x += scaled.h_advance(glyph.id);
+            if let Some(outline) = font.outline_glyph(glyph) {
+                let bounds = outline.px_bounds();
+                outline.draw(|gx, gy, coverage| {
+                    let px = bounds.min.x as i32 + gx as i32;
+                    let py = bounds.min.y as i32 + gy as i32;
+                    if px >= 0
+                        && py >= 0
+                        && (px as u32) < image.width()
+                        && (py as u32) < image.height()
+                    {
+                        let old = image.get_pixel(px as u32, py as u32).0;
+                        let a = coverage.clamp(0.0, 1.0);
+                        image.put_pixel(
+                            px as u32,
+                            py as u32,
+                            Rgb([
+                                (old[0] as f32 * (1.0 - a) + color[0] as f32 * a) as u8,
+                                (old[1] as f32 * (1.0 - a) + color[1] as f32 * a) as u8,
+                                (old[2] as f32 * (1.0 - a) + color[2] as f32 * a) as u8,
+                            ]),
+                        );
+                    }
+                });
+            }
+        }
+        pen_y += line_height as f32;
+    }
+}
+
+fn card(scene: &Scene, index: usize, total: usize, directory: &Path) -> Result<(), String> {
+    let font = load_font()?;
+    let mut image = RgbImage::from_pixel(WIDTH, HEIGHT, Rgb([16, 32, 48]));
+    for y in 0..7 {
+        for x in 0..WIDTH {
+            image.put_pixel(x, y, Rgb([75, 214, 188]));
+        }
+    }
+    paint_text(
+        &mut image,
+        &font,
+        "PAPER / ANIMATION",
+        80,
+        65,
+        23.0,
+        [75, 214, 188],
+    );
+    paint_text(
+        &mut image,
+        &font,
+        &format!("EXCERPT {:02} / {:02}", index + 1, total),
+        80,
+        136,
+        28.0,
+        [155, 178, 198],
+    );
+    let mut size = 43.0;
+    let mut lines = wrap_to_width(&font, &scene.text, size, 1100.0);
+    while lines.len() > 6 && size > 24.0 {
+        size -= 2.0;
+        lines = wrap_to_width(&font, &scene.text, size, 1100.0);
+    }
+    paint_text(
+        &mut image,
+        &font,
+        &lines.join("\n"),
+        80,
+        218,
+        size,
+        [244, 248, 252],
+    );
+    paint_text(
+        &mut image,
+        &font,
+        &format!(
+            "Source page {}  |  {}  |  Draft text animatic",
+            scene.page, scene.claim_id
+        ),
+        80,
+        645,
+        21.0,
+        [155, 178, 198],
+    );
+    for x in 80u32..1200 {
+        for y in 687..691 {
+            image.put_pixel(x, y, Rgb([41, 70, 93]));
+        }
+    }
+    let progress_width = 1120 * (index + 1) / total;
+    for x in 80u32..80 + progress_width as u32 {
+        for y in 687..691 {
+            image.put_pixel(x, y, Rgb([75, 214, 188]));
+        }
+    }
+    image
+        .save(directory.join(format!("scene{index}.png")))
+        .map_err(|e| e.to_string())
+}
+
+fn cue_time(seconds: f64, separator: char) -> String {
+    let ms = (seconds * 1000.0).round() as u64;
+    format!(
+        "{:02}:{:02}:{:02}{}{ms:03}",
+        ms / 3_600_000,
+        ms / 60_000 % 60,
+        ms / 1000 % 60,
+        separator
+    )
+}
+
+fn produce(state: &AppState, id: &str) {
+    let directory = job_dir(state, id);
+    let mut stage = "Narration";
+    let result = (|| -> Result<(), String> {
+        let job = state
+            .jobs
+            .lock()
+            .unwrap()
+            .get(id)
+            .cloned()
+            .ok_or("Missing job")?;
+        if job.scenes.is_empty() {
+            return Err("No approved scenes.".into());
+        }
+        event(
+            state,
+            id,
+            Some(stage),
+            "running",
+            "Synthesizing local narration for approved excerpts.",
+        );
+        let voice = executable(&["espeak-ng", "espeak"])?;
+        let ffmpeg = executable(&["ffmpeg"])?;
+        let probe = executable(&["ffprobe"])?;
+        let mut durations = Vec::<f64>::new();
+        for (i, scene) in job.scenes.iter().enumerate() {
+            let text = format!("scene{i}.txt");
+            fs::write(directory.join(&text), &scene.text).map_err(|e| e.to_string())?;
+            let args = vec![
+                voice.clone(),
+                "-s".into(),
+                "155".into(),
+                "-f".into(),
+                text,
+                "-w".into(),
+                format!("scene{i}.wav"),
+            ];
+            run(&args, &directory, Duration::from_secs(90))?;
+            let output = run(
+                &[
+                    "ffprobe".into(),
+                    "-v".into(),
+                    "error".into(),
+                    "-show_entries".into(),
+                    "format=duration".into(),
+                    "-of".into(),
+                    "default=noprint_wrappers=1:nokey=1".into(),
+                    format!("scene{i}.wav"),
+                ],
+                &directory,
+                Duration::from_secs(20),
+            )?;
+            let duration = String::from_utf8_lossy(&output)
+                .trim()
+                .parse::<f64>()
+                .map_err(|e| e.to_string())?;
+            durations.push(duration);
+            event(
+                state,
+                id,
+                Some(stage),
+                "running",
+                &format!("Narration {}/{} synthesized.", i + 1, job.scenes.len()),
+            );
+        }
+        event(state, id, Some(stage), "done", "Narration audio measured.");
+        stage = "Rendering";
+        event(
+            state,
+            id,
+            Some(stage),
+            "running",
+            "Rendering actual animated text previews (not molecular simulations).",
+        );
+        for (i, scene) in job.scenes.iter().enumerate() {
+            card(scene, i, job.scenes.len(), &directory)?;
+            let args = vec![
+                ffmpeg.clone(),
+                "-nostdin".into(),
+                "-y".into(),
+                "-loglevel".into(),
+                "error".into(),
+                "-loop".into(),
+                "1".into(),
+                "-framerate".into(),
+                FPS.to_string(),
+                "-i".into(),
+                format!("scene{i}.png"),
+                "-i".into(),
+                format!("scene{i}.wav"),
+                "-vf".into(),
+                "fade=t=in:d=0.35".into(),
+                "-t".into(),
+                durations[i].to_string(),
+                "-c:v".into(),
+                "libx264".into(),
+                "-preset".into(),
+                "ultrafast".into(),
+                "-pix_fmt".into(),
+                "yuv420p".into(),
+                "-c:a".into(),
+                "aac".into(),
+                "-ar".into(),
+                "44100".into(),
+                "-ac".into(),
+                "1".into(),
+                format!("scene{i}.mp4"),
+            ];
+            run(&args, &directory, Duration::from_secs(90))?;
+            event(
+                state,
+                id,
+                Some(stage),
+                "running",
+                &format!("Rendered scene {}/{}.", i + 1, job.scenes.len()),
+            );
+        }
+        event(
+            state,
+            id,
+            Some(stage),
+            "done",
+            "All draft scene clips rendered.",
+        );
+        stage = "Composition";
+        event(
+            state,
+            id,
+            Some(stage),
+            "running",
+            "Composing clips and timed caption tracks.",
+        );
+        let concat = (0..durations.len())
+            .map(|i| format!("file 'scene{i}.mp4'\n"))
+            .collect::<String>();
+        fs::write(directory.join("concat.txt"), concat).map_err(|e| e.to_string())?;
+        run(
+            &[
+                ffmpeg.clone(),
+                "-nostdin".into(),
+                "-y".into(),
+                "-loglevel".into(),
+                "error".into(),
+                "-f".into(),
+                "concat".into(),
+                "-safe".into(),
+                "1".into(),
+                "-i".into(),
+                "concat.txt".into(),
+                "-c".into(),
+                "copy".into(),
+                "video.mp4".into(),
+            ],
+            &directory,
+            Duration::from_secs(90),
+        )?;
+        let mut start = 0.0;
+        let mut srt = String::new();
+        let mut vtt = String::from("WEBVTT\n\n");
+        for (i, (scene, duration)) in job.scenes.iter().zip(&durations).enumerate() {
+            let end = start + duration;
+            srt.push_str(&format!(
+                "{}\n{} --> {}\n{}\n\n",
+                i + 1,
+                cue_time(start, ','),
+                cue_time(end, ','),
+                scene.text
+            ));
+            vtt.push_str(&format!(
+                "{} --> {}\n{}\n\n",
+                cue_time(start, '.'),
+                cue_time(end, '.'),
+                scene.text
+            ));
+            start = end;
+        }
+        fs::write(directory.join("captions.srt"), srt).map_err(|e| e.to_string())?;
+        fs::write(directory.join("captions.vtt"), vtt).map_err(|e| e.to_string())?;
+        event(
+            state,
+            id,
+            Some(stage),
+            "done",
+            "MP4 and caption tracks written.",
+        );
+        stage = "QA";
+        event(
+            state,
+            id,
+            Some(stage),
+            "running",
+            "Checking actual media streams and full decode.",
+        );
+        let probe_args = vec![
+            probe,
+            "-v".into(),
+            "error".into(),
+            "-show_streams".into(),
+            "-show_format".into(),
+            "-of".into(),
+            "json".into(),
+            "video.mp4".into(),
+        ];
+        let metadata = run(&probe_args, &directory, Duration::from_secs(30))?;
+        let info: serde_json::Value =
+            serde_json::from_slice(&metadata).map_err(|e| e.to_string())?;
+        let video = info["streams"]
+            .as_array()
+            .and_then(|streams| streams.iter().find(|s| s["codec_type"] == "video"))
+            .ok_or("No video stream")?;
+        let has_audio = info["streams"]
+            .as_array()
+            .map(|streams| streams.iter().any(|s| s["codec_type"] == "audio"))
+            .unwrap_or(false);
+        if video["width"].as_u64() != Some(WIDTH as u64)
+            || video["height"].as_u64() != Some(HEIGHT as u64)
+            || !has_audio
+        {
+            return Err("Preview stream check failed.".into());
+        }
+        run(
+            &[
+                ffmpeg,
+                "-nostdin".into(),
+                "-v".into(),
+                "error".into(),
+                "-i".into(),
+                "video.mp4".into(),
+                "-f".into(),
+                "null".into(),
+                "-".into(),
+            ],
+            &directory,
+            Duration::from_secs(90),
+        )?;
+        let video_bytes = fs::read(directory.join("video.mp4")).map_err(|e| e.to_string())?;
+        let qa = serde_json::json!({"decode":"pass","width":WIDTH,"height":HEIGHT,"video_sha256":sha256(&video_bytes),"duration_seconds":info["format"]["duration"].as_str().unwrap_or("0").parse::<f64>().unwrap_or(0.0),"human_scientific_review":"pending","human_audio_review":"pending","scope":"720p excerpt animatic only"});
+        save_json(&directory.join("qa.json"), &qa)?;
+        set_job_status(state, id, "preview");
+        event(
+            state,
+            id,
+            Some(stage),
+            "done",
+            "Media decode passed. Draft preview available; scientific and playback review still required.",
+        );
+        Ok(())
+    })();
+    if let Err(error) = result {
+        fail(state, id, stage, &error);
+    }
+}
+
+fn header(name: &[u8], value: &[u8]) -> Header {
+    Header::from_bytes(name, value).unwrap()
+}
+
+fn response(
+    status: u16,
+    body: impl Into<Vec<u8>>,
+    content_type: &str,
+) -> Response<std::io::Cursor<Vec<u8>>> {
+    Response::from_data(body)
+        .with_status_code(StatusCode(status))
+        .with_header(header(b"Content-Type", content_type.as_bytes()))
+        .with_header(header(b"Cache-Control", b"no-store"))
+        .with_header(header(b"X-Content-Type-Options", b"nosniff"))
+}
+
+fn json_response(status: u16, body: serde_json::Value) -> Response<std::io::Cursor<Vec<u8>>> {
+    response(
+        status,
+        serde_json::to_vec(&body).unwrap_or_default(),
+        "application/json; charset=utf-8",
+    )
+}
+
+fn local_host(request: &Request, port: u16) -> bool {
+    request
+        .headers()
+        .iter()
+        .find(|h| h.field.equiv("Host"))
+        .map(|h| {
+            let host = h.value.as_str();
+            host == format!("127.0.0.1:{port}") || host == format!("localhost:{port}")
+        })
+        .unwrap_or(false)
+}
+
+fn constant_time_equal(left: &[u8], right: &[u8]) -> bool {
+    let mut difference = left.len() ^ right.len();
+    let max = left.len().max(right.len());
+    for i in 0..max {
+        difference |=
+            (left.get(i).copied().unwrap_or(0) ^ right.get(i).copied().unwrap_or(0)) as usize;
+    }
+    difference == 0
+}
+
+fn header_value<'a>(request: &'a Request, name: &str) -> Option<&'a str> {
+    request
+        .headers()
+        .iter()
+        .find(|h| {
+            h.field
+                .as_str()
+                .as_bytes()
+                .eq_ignore_ascii_case(name.as_bytes())
+        })
+        .map(|h| h.value.as_str())
+}
+
+fn decode_percent(value: &str) -> String {
+    let bytes = value.as_bytes();
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%'
+            && i + 2 < bytes.len()
+            && let Ok(v) = u8::from_str_radix(&value[i + 1..i + 3], 16)
+        {
+            out.push(v);
+            i += 3;
+            continue;
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+fn handle(mut request: Request, state: &AppState) {
+    if !local_host(&request, state.port) {
+        let _ = request.respond(json_response(
+            403,
+            serde_json::json!({"error":"Local host only."}),
+        ));
+        return;
+    }
+    let method = request.method().clone();
+    let path = request.url().split('?').next().unwrap_or("/").to_owned();
+    if method == Method::Get && path == "/" {
+        let html = PAGE.replace("__TOKEN__", &state.token);
+        let mut response = response(200, html.into_bytes(), "text/html; charset=utf-8");
+        response.add_header(header(b"Content-Security-Policy", b"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'"));
+        let _ = request.respond(response);
+        return;
+    }
+    if method == Method::Get && path == "/api/jobs" {
+        let jobs = state
+            .jobs
+            .lock()
+            .unwrap()
+            .values()
+            .cloned()
+            .collect::<Vec<_>>();
+        let _ = request.respond(response(
+            200,
+            serde_json::to_vec(&jobs).unwrap_or_default(),
+            "application/json; charset=utf-8",
+        ));
+        return;
+    }
+    if method == Method::Post && path == "/api/jobs" {
+        if !constant_time_equal(
+            header_value(&request, "X-Paper-Token")
+                .unwrap_or("")
+                .as_bytes(),
+            state.token.as_bytes(),
+        ) {
+            let _ = request.respond(json_response(
+                403,
+                serde_json::json!({"error":"Invalid local request token."}),
+            ));
+            return;
+        }
+        let length = request.body_length().unwrap_or(0);
+        if length == 0 || length > LIMIT {
+            let _ = request.respond(json_response(
+                400,
+                serde_json::json!({"error":"Upload limit is 10 MiB."}),
+            ));
+            return;
+        }
+        let name = decode_percent(header_value(&request, "X-Filename").unwrap_or("source.txt"));
+        let mut data = Vec::with_capacity(length);
+        if request
+            .as_reader()
+            .take((LIMIT + 1) as u64)
+            .read_to_end(&mut data)
+            .is_err()
+            || data.len() != length
+        {
+            let _ = request.respond(json_response(
+                400,
+                serde_json::json!({"error":"Could not read upload body."}),
+            ));
+            return;
+        }
+        match create_job(state, &name, &data) {
+            Ok(id) => {
+                let _ = request.respond(json_response(201, serde_json::json!({"id":id})));
+            }
+            Err(error) => {
+                let _ = request.respond(json_response(400, serde_json::json!({"error":error})));
+            }
+        }
+        return;
+    }
+    if method == Method::Post && path.starts_with("/api/jobs/") && path.ends_with("/approve") {
+        if !constant_time_equal(
+            header_value(&request, "X-Paper-Token")
+                .unwrap_or("")
+                .as_bytes(),
+            state.token.as_bytes(),
+        ) {
+            let _ = request.respond(json_response(
+                403,
+                serde_json::json!({"error":"Invalid local request token."}),
+            ));
+            return;
+        }
+        let id = path
+            .trim_start_matches("/api/jobs/")
+            .trim_end_matches("/approve")
+            .trim_end_matches('/');
+        if id.len() != 32 || !id.bytes().all(|b| b.is_ascii_hexdigit()) {
+            let _ = request.respond(json_response(
+                404,
+                serde_json::json!({"error":"Not found."}),
+            ));
+            return;
+        }
+        match approve(state, id) {
+            Ok(()) => {
+                let _ = request.respond(json_response(
+                    202,
+                    serde_json::json!({"status":"processing"}),
+                ));
+            }
+            Err(error) => {
+                let _ = request.respond(json_response(400, serde_json::json!({"error":error})));
+            }
+        }
+        return;
+    }
+    if method == Method::Get {
+        let parts: Vec<_> = path.split('/').collect();
+        if parts.len() == 5 && parts[1] == "api" && parts[2] == "jobs" && parts[3].len() == 32 {
+            let id = parts[3];
+            let file_name = parts[4];
+            let allowed = [
+                "video.mp4",
+                "captions.vtt",
+                "captions.srt",
+                "storyboard.json",
+                "claims.json",
+                "document.json",
+                "qa.json",
+            ];
+            if allowed.contains(&file_name)
+                && let Some(job) = state.jobs.lock().unwrap().get(id).cloned()
+            {
+                if job.status != "preview"
+                    && !["storyboard.json", "claims.json", "document.json"].contains(&file_name)
+                {
+                    let _ = request.respond(json_response(
+                        409,
+                        serde_json::json!({"error":"Preview is not complete."}),
+                    ));
+                    return;
+                }
+                let path = job_dir(state, id).join(file_name);
+                if let Ok(bytes) = fs::read(&path) {
+                    if file_name == "video.mp4" {
+                        let video = video_response(&request, bytes);
+                        let _ = request.respond(video);
+                        return;
+                    }
+                    let content_type = if file_name.ends_with(".vtt") {
+                        "text/vtt"
+                    } else if file_name.ends_with(".srt") {
+                        "text/plain"
+                    } else {
+                        "application/json"
+                    };
+                    let _ = request.respond(response(200, bytes, content_type));
+                    return;
+                }
+            }
+        }
+    }
+    let _ = request.respond(json_response(
+        404,
+        serde_json::json!({"error":"Not found."}),
+    ));
+}
+
+fn video_response(request: &Request, data: Vec<u8>) -> Response<std::io::Cursor<Vec<u8>>> {
+    let size = data.len();
+    let range = header_value(request, "Range");
+    let (start, end, code) = if let Some(range) = range.and_then(|r| r.strip_prefix("bytes=")) {
+        let parts: Vec<_> = range.split('-').collect();
+        if parts.len() != 2 {
+            (size, size, 416)
+        } else if parts[0].is_empty() {
+            match parts[1].parse::<usize>() {
+                Ok(suffix) if suffix > 0 => (size.saturating_sub(suffix), size, 206),
+                _ => (size, size, 416),
+            }
+        } else {
+            match parts[0].parse::<usize>() {
+                Ok(start) => {
+                    let end = if parts[1].is_empty() {
+                        size.saturating_sub(1)
+                    } else {
+                        parts[1]
+                            .parse::<usize>()
+                            .unwrap_or(usize::MAX)
+                            .min(size.saturating_sub(1))
+                    };
+                    if start >= size || end < start {
+                        (size, size, 416)
+                    } else {
+                        (start, end + 1, 206)
+                    }
+                }
+                Err(_) => (size, size, 416),
+            }
+        }
+    } else {
+        (0, size, 200)
+    };
+    if code == 416 {
+        return Response::from_data(Vec::new())
+            .with_status_code(StatusCode(416))
+            .with_header(header(
+                b"Content-Range",
+                format!("bytes */{size}").as_bytes(),
+            ))
+            .with_header(header(b"Content-Length", b"0"));
+    }
+    let (body, range_header) = if code == 206 {
+        (
+            data[start..end].to_vec(),
+            Some(format!("bytes {}-{}/{size}", start, end - 1)),
+        )
+    } else {
+        (data, None)
+    };
+    let mut response =
+        response(code, body, "video/mp4").with_header(header(b"Accept-Ranges", b"bytes"));
+    if let Some(range) = range_header {
+        response.add_header(header(b"Content-Range", range.as_bytes()));
+    }
+    response
+}
+
+fn serve(mut state: AppState, port: u16) -> Result<(), String> {
+    fs::create_dir_all(&state.root).map_err(|e| e.to_string())?;
+    let server = Server::http(format!("127.0.0.1:{port}")).map_err(|e| e.to_string())?;
+    state.port = port;
+    println!("Paper Animation: http://127.0.0.1:{port}");
+    for request in server.incoming_requests() {
+        handle(request, &state);
+    }
+    Ok(())
+}
+
+fn main() {
+    let mut port = 8765u16;
+    let args: Vec<_> = std::env::args().collect();
+    if let Some(i) = args.iter().position(|x| x == "--port") {
+        if let Some(value) = args.get(i + 1).and_then(|x| x.parse::<u16>().ok()) {
+            port = value;
+        } else {
+            eprintln!("Invalid --port value");
+            std::process::exit(2);
+        }
+    }
+    let root = std::env::var_os("PAPER_ANIMATION_JOBS")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| {
+            std::env::var_os("HOME")
+                .map(PathBuf::from)
+                .unwrap_or_else(|| PathBuf::from("."))
+                .join(".paper_animation/jobs")
+        });
+    let state = AppState {
+        root,
+        token: Uuid::new_v4().simple().to_string(),
+        port,
+        jobs: Arc::new(Mutex::new(HashMap::new())),
+    };
+    if let Err(error) = serve(state, port) {
+        eprintln!("Could not start server: {error}");
+        std::process::exit(1);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::env;
+
+    fn temp_root(label: &str) -> PathBuf {
+        let p = env::temp_dir().join(format!(
+            "paper-animation-{label}-{}",
+            Uuid::new_v4().simple()
+        ));
+        fs::create_dir_all(&p).unwrap();
+        p
+    }
+
+    fn state(root: PathBuf) -> AppState {
+        AppState {
+            root,
+            token: "test-token".into(),
+            port: 8765,
+            jobs: Arc::new(Mutex::new(HashMap::new())),
+        }
+    }
+
+    #[test]
+    fn rejects_invalid_uploads() {
+        let root = temp_root("invalid");
+        let s = state(root.clone());
+        assert!(create_job(&s, "source.exe", b"unsupported").is_err());
+        assert!(create_job(&s, "source.pdf", b"not a PDF").is_err());
+        assert!(create_job(&s, "empty.txt", b"").is_err());
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn unusable_excerpt_fails_explicitly() {
+        let root = temp_root("excerpt");
+        let s = state(root.clone());
+        let id = create_job(&s, "short.txt", b"Too short.").unwrap();
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while s.jobs.lock().unwrap()[&id].status == "processing" && Instant::now() < deadline {
+            thread::sleep(Duration::from_millis(20));
+        }
+        let jobs = s.jobs.lock().unwrap();
+        assert_eq!(jobs[&id].status, "failed");
+        assert_eq!(jobs[&id].stages["Evidence"], "failed");
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn real_preview_only_after_approval() {
+        for tool in ["ffmpeg", "ffprobe"] {
+            assert!(
+                executable(&[tool]).is_ok(),
+                "{tool} required for media integration test"
+            );
+        }
+        assert!(
+            executable(&["espeak-ng", "espeak"]).is_ok(),
+            "eSpeak NG required for media integration test"
+        );
+        let root = temp_root("preview");
+        let s = state(root.clone());
+        let data = include_bytes!("../demo.txt");
+        let id = create_job(&s, "demo.txt", data).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(30);
+        while s.jobs.lock().unwrap()[&id].status == "processing" && Instant::now() < deadline {
+            thread::sleep(Duration::from_millis(20));
+        }
+        assert_eq!(s.jobs.lock().unwrap()[&id].status, "review");
+        assert!(!root.join(&id).join("video.mp4").exists());
+        approve(&s, &id).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(90);
+        while s.jobs.lock().unwrap()[&id].status == "processing" && Instant::now() < deadline {
+            thread::sleep(Duration::from_millis(50));
+        }
+        let job = s.jobs.lock().unwrap()[&id].clone();
+        assert_eq!(
+            job.status,
+            "preview",
+            "{:?}",
+            job.events.last().map(|e| &e.message)
+        );
+        assert!(job.stages.values().all(|x| x == "done"));
+        let dir = root.join(&id);
+        assert!(fs::metadata(dir.join("video.mp4")).unwrap().len() > 0);
+        assert!(
+            fs::read_to_string(dir.join("captions.vtt"))
+                .unwrap()
+                .contains("WEBVTT")
+        );
+        let qa: serde_json::Value =
+            serde_json::from_slice(&fs::read(dir.join("qa.json")).unwrap()).unwrap();
+        assert_eq!(qa["decode"], "pass");
+        assert!(approve(&s, &id).is_err());
+        let _ = fs::remove_dir_all(root);
+    }
+}

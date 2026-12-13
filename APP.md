@@ -1,24 +1,28 @@
 # Paper Animation Operations Console
 
-Local-first working prototype. Python HTTP server and browser UI with live task status, timestamped events, source review gate, actual local narration, 720p text-scene rendering, MP4 and subtitle exports. The workers are deterministic programs, not autonomous LLM agents. No external credentials are needed. The prototype does not complete E01-E06 release gates; figures, statistics, pathway scenes, 3D molecular rendering, model-backed agents, OCR and full editable storyboard are pending. Jobs are visible for the server session; artifacts remain on disk after shutdown, but the session index is not reloaded yet. Use only authorized, trusted manuscripts; this local prototype has not passed a hostile-document security audit. Do not expose the service to a network.
+Rust local-first application with a browser UI, eight observable deterministic worker stages, a source review gate, local narration, 720p text-scene preview, MP4 composition, and SRT/VTT exports. These workers are deterministic programs, not autonomous LLM agents. No external credentials are required. This prototype does not complete E01-E06 release gates; figure, statistics, pathway scenes, 3D molecular rendering, model-backed agents, OCR and a fully editable storyboard remain pending. Jobs appear for the server session; artifacts remain on disk after shutdown, but the session index is not reloaded yet. Use only authorized, trusted manuscripts; hostile-document security review remains pending. The server binds to loopback; do not expose it to a network.
+
+## Requirements
+
+- Rust toolchain 1.88 or newer
+- FFmpeg and ffprobe with libx264 and AAC encoders
+- Poppler `pdftotext` for PDF input
+- eSpeak NG or eSpeak for local narration
+- A supported system font (macOS Arial/SF system font or Linux DejaVu Sans/Liberation Sans)
 
 ## Run
 
-Requires Python 3.10+ (tested with 3.13.5), Pillow, FFmpeg/ffprobe (libx264 and AAC), Poppler pdftotext for PDF, and eSpeak or eSpeak NG. Linux (Debian/Ubuntu): install ffmpeg poppler-utils espeak with the package manager. On macOS, install ffmpeg poppler espeak via Homebrew (macOS execution is not verified).
-
 ```sh
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-python app.py
+cargo run --locked
 ```
 
-Open http://127.0.0.1:8765 in a local browser. Upload demo.txt, inspect the extracted source and draft scenes, approve excerpts, then observe rendering stages and play/download the preview. PDF, TXT and Markdown uploads are limited to 10 MiB. Excerpts use normalized whitespace and simple sentence selection, not scientific summarization. Set PAPER_ANIMATION_JOBS to change the private workspace (default ~/.paper_animation/jobs). Stop the server with Ctrl-C.
+Open http://127.0.0.1:8765 in a local browser. Upload `demo.txt`, inspect extracted source and draft scenes, approve excerpts, then observe rendering and play/download the preview. PDF, TXT and Markdown uploads are limited to 10 MiB. Excerpts use normalized whitespace and sentence selection, not scientific summarization. Set `PAPER_ANIMATION_JOBS` to change the private workspace (default `~/.paper_animation/jobs`). Stop the server with Ctrl-C.
 
 ## Tests
 
 ```sh
-python -m unittest discover -s tests -v
+cargo fmt --check
+cargo test --locked
 ```
 
-Observed in Linux container: 3/3 tests passed (invalid upload rejection, unusable excerpt failure, actual rendering after approval). Direct local HTTP integration verified upload, review gate, extracted text access, render, all eight worker states, video byte-range support and mutation-token rejection. Python compilation and JavaScript syntax check passed. Rendered a 23-second, 1280x720 H.264 narrated animatic from the synthetic fixture with three scenes; ffprobe and full decode passed. Browser automation was blocked by environment policy (ERR_BLOCKED_BY_ADMINISTRATOR), so browser playback and visual interface acceptance remain unverified. PDF extraction, macOS compatibility, independent scientific/audio review, full source accuracy and production security review remain pending. No autonomous publication.
+On macOS 27.2.1 arm64 with Rust 1.99.1, Cargo 1.99.1, Pillow-free Rust runtime dependencies locked in `Cargo.lock`, FFmpeg/ffprobe 9.0.2, Poppler 26.09.0 and locally built eSpeak NG 1.53.0, all three Rust tests passed. The synthetic demo completed all eight stages and produced an H.264/AAC 1280x720 preview, 23.149615 seconds, SHA-256 `ab06811377509ab76a20b519c96af214a2b0815edacfd424b15e935d6740772a`. `ffprobe` metadata and full decode passed. Browser upload, source review, approval, stage display, export links and video playback were observed. Rendered artifacts remain outside Git at `/private/tmp/paper_animation-rust-jobs/3decdc6629a14a508469b4e64e61cff0`; human scientific and full audio review remain pending. Linux execution, hostile-document security review, PDF fixture validation and Kubernetes deployment are untested.

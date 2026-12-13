@@ -93,7 +93,7 @@ Error contract: code, safe message, retryable, optional job/task ID and field er
 
 ## 5. CLI targets
 
-Keep python app.py for existing launch. After E06, share the same service layer for doctor, ingest, plan, validate, approve, render, status, events, cancel, retry, package and serve. Approval must be explicit and revision-bound; no unattended default approval. Machine-readable status/error output and exit codes: 0 success, nonzero validation/dependency/runtime error. Document exact final command grammar after implementation; test all advertised commands.
+Keep `cargo run --locked` as the application launch. After E06, share the Rust service layer for doctor, ingest, plan, validate, approve, render, status, events, cancel, retry, package and serve. Approval must be explicit and revision-bound; no unattended default approval. Machine-readable status/error output and exit codes: 0 success, nonzero validation/dependency/runtime error. Document exact final command grammar after implementation; test all advertised commands.
 
 ## 6. Compatibility
 
