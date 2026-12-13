@@ -85,6 +85,10 @@ A temporary macOS trial replaced `ab_glyph`/`ttf-parser` with Skrifa 0.50.0 and 
 
 Local subprocess stdout and stderr capture now stops at 32 MiB per stream and terminates an over-limit child. Job admission is capped at two active jobs and 100 retained UUID job folders, including folders from earlier server runs. Regressions exercise real subprocess overflow, active admission and retained-folder limits; all eight Rust tests, formatting, Clippy with warnings denied, and the current advisory scan pass. GitHub Actions run `49062768744` passed the same eight tests plus format and Clippy on Ubuntu 24.04 / Rust 1.88.0. These controls reduce local resource exhaustion paths for PDF extraction and media tools; performance measurement and independent security review remain open. See [test plan](docs/TEST_PLAN.md) and [execution log](docs/EXECUTION_LOG.md).
 
+### E01 synthetic preview timing — measured once; resource profile incomplete
+
+On macOS 27.2.1 arm64, the local demo upload reached source review in 0.025 s and the approved render/QA reached preview in 1.814 s (1.839 s upload-to-preview). The retained synthetic job directory used 3,264 KiB; output matched the prior H.264/AAC 1280x720 preview hash. `/usr/bin/time` on the focused integration test reported 2.01 s wall, 4.68 s user and 0.36 s system. Peak memory and hardware model could not be collected because process-list and sysctl probes were denied by the host. This is one smoke measurement, not a performance qualification; performance, resource and repeat-run evidence remain pending. See [execution log](docs/EXECUTION_LOG.md).
+
 ### E02 — Document ingestion and evidence
 
 Owner: ingestion lead. Entry: E01 accepted. Implement PDF first. E02.1 normalize text, page locators, figures and captions; E02.2 preserve tables, numeric units, source IDs and warnings; E02.3 validate malformed/scanned PDFs, missing assets and path traversal; E02.4 emit document bundle and claim ledger from supplied content. Do not invent values for inaccessible tables. OCR, DOCX and LaTeX adapters follow the normalized contract.
