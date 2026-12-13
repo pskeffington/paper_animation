@@ -32,6 +32,8 @@ External local tools required by the current path:
 - eSpeak NG or eSpeak for local narration. eSpeak NG is GPL-3.0; it is invoked as a separate installed executable and is not bundled or linked by this repository.
 - A system font selected from macOS Arial/SF or Linux DejaVu/Liberation paths. Font files are not copied into the repository.
 
+Host license evidence: `ffmpeg -L` identifies the installed FFmpeg 9.0.2 as GPL-3.0-or-later, and `ffmpeg -buildconf` reports `--enable-gpl --enable-libx264`. Poppler 26.09.0's installed tree contains GPL v2 and v3 license texts. This is a host-tool observation, not a complete binary/component or codec patent review. These engines remain separately installed and are not distributed by the repository. A future Kubernetes image would package these tools or require a separate runtime service; image contents, required notices/source materials, eSpeak data and codec terms need explicit packaging/license review before image publication or deployment.
+
 No external model, cloud API, GPU, Blender or distributed service is used for this baseline. Optional 3D is deferred. The app binds to loopback and must not be exposed as a network service in its current state.
 
 ## Upstream candidates inspected
@@ -64,5 +66,7 @@ These checks confirm repository-level license files and current refs only. Candi
 - PDF extraction truth fixture and malformed/hostile input review: **PENDING**.
 - Full audio listening, pronunciation and caption QA: **PENDING**.
 - Kubernetes: operator selected the future Rust app as a workload. The observed current kubectl context is `docker-desktop`, but it has not been confirmed as the intended target; the app remains loopback-only. Do not deploy or open network access before E09/E10 security and deployment gates plus explicit cluster selection.
+- Linux qualification: the host has Docker CLI but no reachable Docker daemon; `docker info` failed to connect to `/Users/null/.docker/run/docker.sock`, and `open -a Docker` found no Docker application. Linux is still UNTESTED.
+- Tool packaging/license: current macOS FFmpeg build is GPL-enabled and Poppler's installed licenses include GPL texts; the future Kubernetes image has not been built or reviewed. Keep deployment behind E09/E10 and packaging/license review.
 
 Next: review the remaining `ttf-parser` maintenance warning, complete the independent E01 dependency/security review and Linux qualification, then close the remaining E01 acceptance gaps before starting E02/C03. C01 and C02 are complete on macOS; E01 remains IN PROGRESS.

@@ -67,7 +67,7 @@ Five Rust tests pass with no skips: invalid/oversize uploads, unusable excerpts,
 
 ### E01 dependency advisory remediation — completed on macOS; gate remains open
 
-`cargo-audit` found three newly published vulnerabilities in `serde_json` 1.0.149. The project now pins patched 1.0.157 and replaces unmaintained `chrono` with `time` 0.3.55 while preserving readable event timestamps. Six Rust tests, formatting and Clippy pass; the updated audit reports zero known vulnerabilities and one unmaintained `ttf-parser` warning through `ab_glyph`. Linux qualification remains UNTESTED because no container daemon is available; independent review and other E01 acceptance evidence remain pending. See [dependency decision](docs/DEPENDENCY_DECISION.md) and [execution log](docs/EXECUTION_LOG.md).
+`cargo-audit` found three newly published vulnerabilities in `serde_json` 1.0.149. The project now pins patched 1.0.157 and replaces unmaintained `chrono` with `time` 0.3.55 while preserving readable event timestamps. Six Rust tests, formatting and Clippy pass; the updated audit reports zero known vulnerabilities and one unmaintained `ttf-parser` warning through `ab_glyph`. Host FFmpeg is GPL-enabled with `libx264`, and Poppler's installed tree includes GPL license texts, so a future Kubernetes image requires a separate packaging/license review. Linux qualification remains UNTESTED because no container daemon is available; independent review and other E01 acceptance evidence remain pending. See [dependency decision](docs/DEPENDENCY_DECISION.md) and [execution log](docs/EXECUTION_LOG.md).
 
 ### E02 — Document ingestion and evidence
 
