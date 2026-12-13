@@ -2,7 +2,7 @@
 
 ## State
 
-E01 is **IN PROGRESS**. C01's historical baseline reproduction and the Rust local render path both ran on macOS, but the independent dependency/security review, Linux qualification and complete upstream asset/model terms are still pending. This is an engineering record, not release acceptance.
+E01 is **IN PROGRESS**. C01's historical baseline reproduction and the Rust local render path ran on macOS; the Linux Rust/media smoke also passed on one Ubuntu 24.04.5 x86_64 hosted runner. Independent dependency/security review, PDF truth-fixture handling and complete upstream asset/model terms remain pending. This is an engineering record, not release acceptance.
 
 ## Implementation direction
 
@@ -62,11 +62,11 @@ These checks confirm repository-level license files and current refs only. Candi
 ## Open gates and next action
 
 - Independent dependency/license/security review: **PENDING**.
-- Linux install/render and cross-platform font availability: **UNTESTED**.
+- Linux Rust/media install and render smoke: **PASS** on Ubuntu 24.04.5 x86_64, Rust 1.88.0, run `49060972815`; all six tests passed, including preview render/decode. Other Linux distributions, browser flow and PDF truth-fixture handling remain **UNTESTED**.
 - PDF extraction truth fixture and malformed/hostile input review: **PENDING**.
 - Full audio listening, pronunciation and caption QA: **PENDING**.
 - Kubernetes: operator selected the future Rust app as a workload. The observed current kubectl context is `docker-desktop`, but it has not been confirmed as the intended target; the app remains loopback-only. Do not deploy or open network access before E09/E10 security and deployment gates plus explicit cluster selection.
-- Linux qualification: the host has Docker CLI but no reachable Docker daemon; `docker info` failed to connect to `/Users/null/.docker/run/docker.sock`, and `open -a Docker` found no Docker application. Linux is still UNTESTED.
+- Local Docker is unavailable on the macOS authoring host (`docker info` cannot connect to `/Users/null/.docker/run/docker.sock`); the Linux pass was executed on the hosted Ubuntu runner instead. Cross-distribution qualification is still untested.
 - Tool packaging/license: current macOS FFmpeg build is GPL-enabled and Poppler's installed licenses include GPL texts; the future Kubernetes image has not been built or reviewed. Keep deployment behind E09/E10 and packaging/license review.
 
-Next: review the remaining `ttf-parser` maintenance warning, complete the independent E01 dependency/security review and Linux qualification, then close the remaining E01 acceptance gaps before starting E02/C03. C01 and C02 are complete on macOS; E01 remains IN PROGRESS.
+Next: review the remaining `ttf-parser` maintenance warning, complete independent dependency/security review, verify PDF truth-fixture and hostile-input handling, and complete full asset/model term review before E01 acceptance and E02/C03. C01 and C02 are complete on macOS; Linux Rust/media smoke and E01 advisory-remediation subpasses are complete; E01 remains IN PROGRESS.
