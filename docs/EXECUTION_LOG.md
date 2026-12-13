@@ -111,3 +111,9 @@ Next: C02/E01 regression and safe-local-testing follow-through in Rust. Independ
 - Output: H.264/AAC, 1280x720, mono 44.1 kHz, 23.149615 s; SHA-256 `ab06811377509ab76a20b519c96af214a2b0815edacfd424b15e935d6740772a`. This matches the previously inspected Rust preview output.
 - Focused test measurement: `/usr/bin/time -l env PATH="/private/tmp/espeak-ng-install/bin:$PATH" CARGO_HOME=/private/tmp/paper-animation-cargo-home cargo test --locked tests::real_preview_only_after_approval -- --exact --nocapture` passed 1/1 (7 filtered); timing reported `2.01 real`, `4.68 user`, `0.36 sys`. The `-l` extended report ended with `time: sysctl kern.clockrate: Operation not permitted`. Separate `ps` process sampling and `sysctl -n hw.memsize` were also denied (`operation not permitted`); memory peak and exact hardware model are UNTESTED. `uname -m` reported `arm64`.
 - Result: one reproducible timing/output smoke is recorded, not a performance qualification. Memory, exact hardware, repeat-run variability, resource peaks and Linux timing remain unmeasured. E01 remains IN PROGRESS; no E02/C03 transition or deployment.
+
+## E01 pinned RustSec scan in Linux qualification — implementation added
+
+- Starting revision: `8352e4b2eb8e29f88e1a55a57ffd53c48d5148070c3d60539445477c41980a54`; change adds CI tooling only and does not change the application dependency graph.
+- Added `.github/workflows/linux-qualification.yml` step that installs exactly `cargo-audit` 0.23.0 using Rust 1.88.0 (`cargo +1.88.0 install cargo-audit --version 0.23.0 --locked --root "$RUNNER_TEMP/cargo-audit"`) and runs `cargo-audit audit --file Cargo.lock` against each qualifying push. Version is pinned and the tool is not part of the product runtime.
+- Expected current result: zero vulnerability findings and the visible, existing unmaintained `ttf-parser` 0.25.1 warning. Hosted validation is pending; do not mark the CI scan subpass complete until the pushed workflow completes.

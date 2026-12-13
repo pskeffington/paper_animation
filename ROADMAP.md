@@ -89,6 +89,10 @@ Local subprocess stdout and stderr capture now stops at 32 MiB per stream and te
 
 On macOS 27.2.1 arm64, the local demo upload reached source review in 0.025 s and the approved render/QA reached preview in 1.814 s (1.839 s upload-to-preview). The retained synthetic job directory used 3,264 KiB; output matched the prior H.264/AAC 1280x720 preview hash. `/usr/bin/time` on the focused integration test reported 2.01 s wall, 4.68 s user and 0.36 s system. Peak memory and hardware model could not be collected because process-list and sysctl probes were denied by the host. This is one smoke measurement, not a performance qualification; performance, resource and repeat-run evidence remain pending. See [execution log](docs/EXECUTION_LOG.md).
 
+### E01 CI advisory scan — workflow step added; hosted run pending
+
+The Ubuntu qualification workflow now installs `cargo-audit` 0.23.0 using Rust 1.88.0 and audits the committed `Cargo.lock` on each qualifying push. The tool is pinned and not an application dependency. The first hosted run on this change must pass and report current advisories before this subpass is complete. The existing `ttf-parser` maintenance warning remains visible and E01 remains IN PROGRESS.
+
 ### E02 — Document ingestion and evidence
 
 Owner: ingestion lead. Entry: E01 accepted. Implement PDF first. E02.1 normalize text, page locators, figures and captions; E02.2 preserve tables, numeric units, source IDs and warnings; E02.3 validate malformed/scanned PDFs, missing assets and path traversal; E02.4 emit document bundle and claim ledger from supplied content. Do not invent values for inaccessible tables. OCR, DOCX and LaTeX adapters follow the normalized contract.
