@@ -69,6 +69,10 @@ Five Rust tests pass with no skips: invalid/oversize uploads, unusable excerpts,
 
 `cargo-audit` found three newly published vulnerabilities in `serde_json` 1.0.149. The project now pins patched 1.0.157 and replaces unmaintained `chrono` with `time` 0.3.55 while preserving readable event timestamps. Six Rust tests, formatting and Clippy pass; the updated audit reports zero known vulnerabilities and one unmaintained `ttf-parser` warning through `ab_glyph`. Host FFmpeg is GPL-enabled with `libx264`, and Poppler's installed tree includes GPL license texts, so a future Kubernetes image requires a separate packaging/license review. Linux qualification remains UNTESTED because no container daemon is available; independent review and other E01 acceptance evidence remain pending. See [dependency decision](docs/DEPENDENCY_DECISION.md) and [execution log](docs/EXECUTION_LOG.md).
 
+### E01 Linux qualification workflow — awaiting first run
+
+A read-only Ubuntu 24.04 GitHub Actions workflow is configured on the active branch using Rust 1.88.0 and a SHA-pinned checkout action. It installs the media/font tools, records their actual versions and encoder availability, then runs formatting, the full test/media suite and Clippy. The YAML parsed locally; Linux qualification remains UNTESTED until the hosted run completes successfully.
+
 ### E02 — Document ingestion and evidence
 
 Owner: ingestion lead. Entry: E01 accepted. Implement PDF first. E02.1 normalize text, page locators, figures and captions; E02.2 preserve tables, numeric units, source IDs and warnings; E02.3 validate malformed/scanned PDFs, missing assets and path traversal; E02.4 emit document bundle and claim ledger from supplied content. Do not invent values for inaccessible tables. OCR, DOCX and LaTeX adapters follow the normalized contract.
