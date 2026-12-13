@@ -276,13 +276,22 @@ fn run(args: &[String], directory: &Path, timeout: Duration) -> Result<Vec<u8>, 
     run_with_output_limit(args, directory, timeout, MAX_PROCESS_OUTPUT)
 }
 
-fn ensure_page_count(pages: usize) -> Result<(), String> {
-    if pages > MAX_EXTRACTED_PAGES {
+fn split_pdf_pages(text: &str) -> Result<Vec<String>, String> {
+    // Poppler ends page-oriented output with one form feed. Remove just that
+    // separator so a 500-page PDF remains valid; retain any preceding excess
+    // separators so page bombs are rejected rather than trimmed away.
+    let text = text.strip_suffix('\u{c}').unwrap_or(text);
+    let pages: Vec<String> = text
+        .split('\u{c}')
+        .take(MAX_EXTRACTED_PAGES + 1)
+        .map(str::to_owned)
+        .collect();
+    if pages.len() > MAX_EXTRACTED_PAGES {
         return Err(format!(
             "PDF extraction exceeded the {MAX_EXTRACTED_PAGES}-page limit."
         ));
     }
-    Ok(())
+    Ok(pages)
 }
 
 fn executable(names: &[&str]) -> Result<String, String> {
@@ -385,19 +394,15 @@ fn prepare(state: &AppState, id: &str) {
         let bytes = fs::read(&source).map_err(|e| e.to_string())?;
         let pages: Vec<String> = if source.extension().and_then(|x| x.to_str()) == Some("pdf") {
             let pdftext = executable(&["pdftotext"])?;
-            String::from_utf8_lossy(&run_with_output_limit(
+            split_pdf_pages(&String::from_utf8_lossy(&run_with_output_limit(
                 &[pdftext, "-layout".into(), job.source.clone(), "-".into()],
                 &directory,
                 Duration::from_secs(30),
                 MAX_EXTRACTED_TEXT,
-            )?)
-            .split('\u{c}')
-            .map(str::to_owned)
-            .collect()
+            )?))?
         } else {
             vec![String::from_utf8(bytes.clone()).map_err(|e| format!("Input is not UTF-8: {e}"))?]
         };
-        ensure_page_count(pages.len())?;
         let nonempty: Vec<_> = pages
             .iter()
             .enumerate()
@@ -1447,9 +1452,14 @@ mod tests {
 
     #[test]
     fn extracted_page_count_is_bounded() {
-        assert!(ensure_page_count(MAX_EXTRACTED_PAGES).is_ok());
+        let at_limit = std::iter::repeat_n("page\u{c}", MAX_EXTRACTED_PAGES).collect::<String>();
+        let pages = split_pdf_pages(&at_limit).unwrap();
+        assert_eq!(pages.len(), MAX_EXTRACTED_PAGES);
+        assert!(pages.iter().all(|page| page == "page"));
+
+        let separators = "\u{c}".repeat(100_000);
         assert!(
-            ensure_page_count(MAX_EXTRACTED_PAGES + 1)
+            split_pdf_pages(&separators)
                 .unwrap_err()
                 .contains("500-page limit")
         );
